@@ -18,32 +18,6 @@ The front end is plain HTML, CSS and JavaScript, with no framework or build step
 
 It's hosted on Cloudflare Pages. Pages Functions handle the admin and résumé routes, and R2 stores the uploaded résumé and site settings.
 
-## Running it locally
-
-For the public site, any static file server will do. From the project folder:
-
-```sh
-python3 -m http.server 8787
-```
-
-Then open http://localhost:8787. You'll need an internet connection, since some libraries and fonts load from a CDN.
-
-A static server doesn't run Cloudflare Functions, so the admin page won't work this way. To run those too, use Wrangler:
-
-```sh
-npx wrangler pages dev . --r2 RESUMES
-```
-
-Signing in to the admin page also requires `ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET`. For local use, put them in a `.dev.vars` file and keep it out of version control.
-
-## Tests
-
-The tests run directly with Node, one file at a time. To run all of them and stop at the first failure:
-
-```sh
-for test in tests/*; do node "$test" || break; done
-```
-
 ## Project layout
 
 | Path | Contents |
