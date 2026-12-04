@@ -2786,18 +2786,24 @@ html[data-theme="light"] .stepnote-project .tag img[src$="github.svg"] {
 }
 
 /* Theme switch (see switchThemeWithFade in script.js). While html has
-   .theme-fading, every element fades its colours to the new theme; this
-   overrides elements' own transitions for that moment. Keep 320ms in sync
-   with THEME_FADE_MS. */
+   .theme-fading, backgrounds, borders and shadows fade to the new theme over
+   320ms (keep in sync with THEME_FADE_MS), overriding elements' own
+   transitions for that moment.
+
+   Text colours deliberately don't fade: they switch in one step 120ms in, when
+   the backgrounds are around mid-grey and both light and dark text read fine.
+   Fading text colour makes the browser re-rasterise every glyph on screen each
+   frame, which dropped the fade to ~10fps at desktop sizes; stepping it costs
+   a single repaint and keeps the fade at 60fps. */
 html.theme-fading,
 html.theme-fading *:not(.theme-ripple),
 html.theme-fading *::before,
 html.theme-fading *::after {
-  transition-property: color, background-color, border-color, outline-color,
-    text-decoration-color, fill, stroke, box-shadow !important;
-  transition-duration: 320ms !important;
+  transition-property: background-color, border-color, box-shadow,
+    outline-color, color, fill, stroke, text-decoration-color !important;
+  transition-duration: 320ms, 320ms, 320ms, 320ms, 0s, 0s, 0s, 0s !important;
+  transition-delay: 0s, 0s, 0s, 0s, 120ms, 120ms, 120ms, 120ms !important;
   transition-timing-function: ease !important;
-  transition-delay: 0s !important;
 }
 
 /* Soft ring that ripples out from the toggle, in the new theme's text colour. */
