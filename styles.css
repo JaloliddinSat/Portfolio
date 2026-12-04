@@ -2800,15 +2800,27 @@ html[data-theme="light"] .stepnote-project .tag img[src$="github.svg"] {
 
 ::view-transition-new(root) {
   z-index: 2;
-  /* Soft-edged circle: opaque core fading to transparent. script.js animates
-     mask-size/mask-position from the click point; keep the 55% stop in sync
-     with REVEAL_SOLID_STOP there. */
-  -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent 100%);
-  mask-image: radial-gradient(closest-side, #000 55%, transparent 100%);
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-size: 0 0;
-  mask-size: 0 0;
+  /* Circle with a thin soft edge. script.js animates --reveal-radius from the
+     click point (--reveal-x/--reveal-y); keep the feather in sync with
+     REVEAL_FEATHER_PX there. */
+  --reveal-feather: 28px;
+  -webkit-mask-image: radial-gradient(
+    circle at var(--reveal-x, 50%) var(--reveal-y, 50%),
+    #000 calc(var(--reveal-radius) - var(--reveal-feather)),
+    transparent var(--reveal-radius)
+  );
+  mask-image: radial-gradient(
+    circle at var(--reveal-x, 50%) var(--reveal-y, 50%),
+    #000 calc(var(--reveal-radius) - var(--reveal-feather)),
+    transparent var(--reveal-radius)
+  );
+}
+
+/* Registered so the radius can be interpolated by the animation. */
+@property --reveal-radius {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
 
 html.theme-switching,

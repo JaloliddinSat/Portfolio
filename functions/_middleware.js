@@ -1,7 +1,7 @@
 import { isAuthenticated } from './_lib/admin-auth.js';
 import { readSiteSettings, DEFAULT_SITE_SETTINGS } from './_lib/site-settings.js';
 
-const version = '20261203-theme-reveal-2';
+const version = '20261203-theme-reveal-3';
 const debugAssets = new Set(['/portfolio-debug.js', '/portfolio-debug.css']);
 const colorAssets = new Set(['/splat-color-debug.js', '/splat-color-debug.css']);
 const cutoffAssets = new Set(['/splat-cutoff-debug.js', '/splat-cutoff-debug.css']);

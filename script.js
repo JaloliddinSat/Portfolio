@@ -4690,9 +4690,9 @@ const initThemeToggle = () => {
   const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   let themeTransitionRunning = false;
 
-  // Fraction of the mask radius that is fully opaque; the rest is the soft
-  // gradient edge that leads the reveal.
-  const REVEAL_SOLID_STOP = 0.55;
+  // Width of the soft edge that leads the reveal (keep in sync with
+  // --reveal-feather in styles.css).
+  const REVEAL_FEATHER_PX = 28;
   const REVEAL_DURATION_MS = 650;
   const SCROLL_KEYS = new Set([
     "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ",
@@ -4703,10 +4703,16 @@ const initThemeToggle = () => {
   // without it (or users who prefer reduced motion) get the instant switch.
   const switchThemeWithReveal = (nextTheme, event) => {
     const root = document.documentElement;
+    // Ignore clicks while a reveal is still running. Flipping the theme under a
+    // live transition, or stacking transitions back to back, piles up
+    // full-screen snapshots on the GPU.
+    if (themeTransitionRunning) {
+      return;
+    }
+
     const canAnimate =
       typeof document.startViewTransition === "function" &&
-      !reducedMotionQuery?.matches &&
-      !themeTransitionRunning;
+      !reducedMotionQuery?.matches;
 
     if (!canAnimate) {
       applyTheme(nextTheme, { persist: true });
@@ -4723,7 +4729,9 @@ const initThemeToggle = () => {
       Math.max(y, window.innerHeight - y)
     );
     // Grow until the opaque core (not just the faded edge) covers every corner.
-    const maskRadius = cornerDistance / REVEAL_SOLID_STOP;
+    const endRadius = cornerDistance + REVEAL_FEATHER_PX;
+    root.style.setProperty("--reveal-x", `${x}px`);
+    root.style.setProperty("--reveal-y", `${y}px`);
 
     themeTransitionRunning = true;
     // Kill the per-element 180ms colour transitions so the "new" snapshot is
@@ -4758,14 +4766,12 @@ const initThemeToggle = () => {
         themeRevealActive = true;
         root.classList.add("theme-revealing");
 
+        // Animate the gradient's radius rather than the mask's size, so the
+        // mask stays viewport-sized. Growing mask-size to several thousand
+        // pixels (at 2x DPR) made Chrome allocate huge mask layers and could
+        // crash the tab when the toggle was spammed.
         root.animate(
-          {
-            maskSize: ["0px 0px", `${maskRadius * 2}px ${maskRadius * 2}px`],
-            maskPosition: [
-              `${x}px ${y}px`,
-              `${x - maskRadius}px ${y - maskRadius}px`,
-            ],
-          },
+          { "--reveal-radius": ["0px", `${endRadius}px`] },
           {
             duration: REVEAL_DURATION_MS,
             easing: "cubic-bezier(0.33, 0, 0.2, 1)",
