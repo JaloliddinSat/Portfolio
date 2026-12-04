@@ -426,8 +426,8 @@ export function initAsciiPhysics() {
 
   const tick = (time) => {
     frame = null;
-    // Theme-switch reveal shows static snapshots; skip physics and drawing so
-    // the animation gets the main thread, and don't bank the skipped time.
+    // Pause during the theme-switch colour sweep so it gets the main thread,
+    // and don't bank the skipped time.
     if (document.documentElement.classList.contains('theme-revealing')) {
       lastTime = time;
       frame = requestAnimationFrame(tick);

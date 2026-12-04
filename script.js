@@ -476,8 +476,8 @@ let syncHeroDepthTheme = () => {};
 let onHeroCopyVisibilityChange = () => {};
 
 const isLightTheme = () => document.documentElement.dataset.theme === "light";
-// True while the theme-switch reveal animates. The browser is showing static
-// snapshots then, so live hero rendering is wasted work that steals frames.
+// True while the theme-switch colour sweep grows. Hero rendering pauses so the
+// sweep gets clean frames; it resumes as soon as the theme flips.
 let themeRevealActive = false;
 
 // Production values captured with ?debugStepNoteSplat.
@@ -4690,115 +4690,98 @@ const initThemeToggle = () => {
   const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   let themeTransitionRunning = false;
 
-  // Width of the soft edge that leads the reveal (keep in sync with
-  // --reveal-feather in styles.css).
-  const REVEAL_FEATHER_PX = 28;
-  const REVEAL_DURATION_MS = 650;
-  const SCROLL_KEYS = new Set([
-    "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ",
-  ]);
+  const SWEEP_GROW_MS = 520;
+  const SWEEP_FADE_MS = 260;
+  // Width of the soft leading edge; matches the 28px in .theme-sweep's mask.
+  const SWEEP_FEATHER_PX = 28;
 
-  // Soft circular reveal: the new theme spreads outward from the click point
-  // behind a radial-gradient edge, via the View Transitions API. Browsers
-  // without it (or users who prefer reduced motion) get the instant switch.
-  const switchThemeWithReveal = (nextTheme, event) => {
-    const root = document.documentElement;
-    // Ignore clicks while a reveal is still running. Flipping the theme under a
-    // live transition, or stacking transitions back to back, piles up
-    // full-screen snapshots on the GPU.
+  // Colour sweep: a circle in the new theme's background colour grows from the
+  // click point, the theme flips underneath once the screen is covered, then
+  // the circle fades out. Deliberately not the View Transitions API: its
+  // full-page snapshots (including the WebGL hero) crashed Chrome when the
+  // toggle was spammed. This is a plain viewport-sized element instead.
+  const switchThemeWithSweep = async (nextTheme, event) => {
+    // One sweep at a time; clicks during a sweep are ignored.
     if (themeTransitionRunning) {
       return;
     }
 
-    const canAnimate =
-      typeof document.startViewTransition === "function" &&
-      !reducedMotionQuery?.matches;
-
-    if (!canAnimate) {
+    if (reducedMotionQuery?.matches || typeof document.body.animate !== "function") {
       applyTheme(nextTheme, { persist: true });
       return;
     }
 
+    const root = document.documentElement;
     const rect = toggle.getBoundingClientRect();
     // Keyboard activation reports 0,0, so fall back to the button's centre.
     const fromPointer = event && (event.clientX || event.clientY);
     const x = fromPointer ? event.clientX : rect.left + rect.width / 2;
     const y = fromPointer ? event.clientY : rect.top + rect.height / 2;
-    const cornerDistance = Math.hypot(
-      Math.max(x, window.innerWidth - x),
-      Math.max(y, window.innerHeight - y)
-    );
-    // Grow until the opaque core (not just the faded edge) covers every corner.
-    const endRadius = cornerDistance + REVEAL_FEATHER_PX;
-    root.style.setProperty("--reveal-x", `${x}px`);
-    root.style.setProperty("--reveal-y", `${y}px`);
+    const endRadius =
+      Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y)
+      ) + SWEEP_FEATHER_PX;
 
     themeTransitionRunning = true;
-    // Kill the per-element 180ms colour transitions so the "new" snapshot is
-    // captured fully in the target theme rather than mid-fade.
-    root.classList.add("theme-switching");
+    // The page stays visible while the circle grows, but the hero renderers
+    // are paused so the sweep gets clean frames.
+    themeRevealActive = true;
+    root.classList.add("theme-revealing");
 
-    // Don't await a frame in here: rendering is paused while this callback
-    // runs, so requestAnimationFrame would never fire and the transition would
-    // time out. The WebGL hero's rAF redraw still lands before the browser
-    // captures the new-state snapshot on the next frame.
-    const transition = document.startViewTransition(() => {
+    const sweep = document.createElement("div");
+    sweep.className = "theme-sweep";
+    sweep.dataset.to = nextTheme;
+    sweep.setAttribute("aria-hidden", "true");
+    sweep.style.setProperty("--sweep-x", `${x}px`);
+    sweep.style.setProperty("--sweep-y", `${y}px`);
+    document.body.append(sweep);
+
+    try {
+      await sweep.animate(
+        { "--sweep-radius": ["0px", `${endRadius}px`] },
+        {
+          duration: SWEEP_GROW_MS,
+          easing: "cubic-bezier(0.33, 0, 0.2, 1)",
+          fill: "forwards",
+        }
+      ).finished;
+
+      // Screen is covered: flip the theme with the 180ms colour transitions
+      // off so nothing is mid-fade when the cover lifts.
+      root.classList.add("theme-switching");
       applyTheme(nextTheme, { persist: true });
-    });
+      themeRevealActive = false;
+      root.classList.remove("theme-revealing");
+      syncHeroDepthTheme();
+      // Let one frame paint in the new theme before lifting the cover.
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      root.classList.remove("theme-switching");
 
-    // The snapshots can't scroll, so scrolling mid-reveal would move the page
-    // invisibly and then jump at the end. Finish the switch at once instead so
-    // scrolling stays responsive.
-    const skipOnScroll = (scrollEvent) => {
-      if (scrollEvent.type === "keydown" && !SCROLL_KEYS.has(scrollEvent.key)) {
-        return;
+      await sweep.animate(
+        { opacity: [1, 0] },
+        { duration: SWEEP_FADE_MS, easing: "ease-out", fill: "forwards" }
+      ).finished;
+    } catch (error) {
+      // Animation cancelled (e.g. element removed): make sure the theme lands.
+      if (root.dataset.theme !== nextTheme) {
+        applyTheme(nextTheme, { persist: true });
       }
-      transition.skipTransition();
-    };
-    const scrollEvents = ["wheel", "touchmove", "keydown"];
-    scrollEvents.forEach((type) =>
-      window.addEventListener(type, skipOnScroll, { passive: true })
-    );
-
-    transition.ready
-      .then(() => {
-        // New snapshot is captured; pause live hero rendering until the end.
-        themeRevealActive = true;
-        root.classList.add("theme-revealing");
-
-        // Animate the gradient's radius rather than the mask's size, so the
-        // mask stays viewport-sized. Growing mask-size to several thousand
-        // pixels (at 2x DPR) made Chrome allocate huge mask layers and could
-        // crash the tab when the toggle was spammed.
-        root.animate(
-          { "--reveal-radius": ["0px", `${endRadius}px`] },
-          {
-            duration: REVEAL_DURATION_MS,
-            easing: "cubic-bezier(0.33, 0, 0.2, 1)",
-            fill: "forwards",
-            pseudoElement: "::view-transition-new(root)",
-          }
-        );
-      })
-      .catch(() => {});
-
-    transition.finished.finally(() => {
-      scrollEvents.forEach((type) =>
-        window.removeEventListener(type, skipOnScroll)
-      );
+    } finally {
+      sweep.remove();
       root.classList.remove("theme-switching", "theme-revealing");
-      themeTransitionRunning = false;
       if (themeRevealActive) {
         themeRevealActive = false;
         syncHeroDepthTheme();
       }
-    });
+      themeTransitionRunning = false;
+    }
   };
 
   toggle.addEventListener("click", (event) => {
     const nextTheme =
       document.documentElement.dataset.theme === "light" ? "dark" : "light";
-    switchThemeWithReveal(nextTheme, event);
+    switchThemeWithSweep(nextTheme, event);
   });
 
   applyTheme(readSavedTheme());

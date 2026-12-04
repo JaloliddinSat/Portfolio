@@ -2785,42 +2785,40 @@ html[data-theme="light"] .stepnote-project .tag img[src$="github.svg"] {
   }
 }
 
-/* Theme switch: circular reveal via the View Transitions API (see
-   initThemeToggle in script.js). The default cross-fade is disabled so only
-   the soft circular mask animates; the new theme sits on top while it grows. */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-
-::view-transition-old(root) {
-  z-index: 1;
-}
-
-::view-transition-new(root) {
-  z-index: 2;
-  /* Circle with a thin soft edge. script.js animates --reveal-radius from the
-     click point (--reveal-x/--reveal-y); keep the feather in sync with
-     REVEAL_FEATHER_PX there. */
-  --reveal-feather: 28px;
-  -webkit-mask-image: radial-gradient(
-    circle at var(--reveal-x, 50%) var(--reveal-y, 50%),
-    #000 calc(var(--reveal-radius) - var(--reveal-feather)),
-    transparent var(--reveal-radius)
-  );
-  mask-image: radial-gradient(
-    circle at var(--reveal-x, 50%) var(--reveal-y, 50%),
-    #000 calc(var(--reveal-radius) - var(--reveal-feather)),
-    transparent var(--reveal-radius)
-  );
-}
-
-/* Registered so the radius can be interpolated by the animation. */
-@property --reveal-radius {
+/* Theme switch colour sweep (see switchThemeWithSweep in script.js): a
+   viewport-sized layer in the new theme's --bg colour, revealed as a growing
+   circle with a 28px soft edge. Colours mirror --bg in :root and
+   html[data-theme="light"]. */
+@property --sweep-radius {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
+}
+
+.theme-sweep {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+  background: var(--sweep-color);
+  -webkit-mask-image: radial-gradient(
+    circle at var(--sweep-x) var(--sweep-y),
+    #000 calc(var(--sweep-radius) - 28px),
+    transparent var(--sweep-radius)
+  );
+  mask-image: radial-gradient(
+    circle at var(--sweep-x) var(--sweep-y),
+    #000 calc(var(--sweep-radius) - 28px),
+    transparent var(--sweep-radius)
+  );
+}
+
+.theme-sweep[data-to="light"] {
+  --sweep-color: #f3f3f4;
+}
+
+.theme-sweep[data-to="dark"] {
+  --sweep-color: #111111;
 }
 
 html.theme-switching,
