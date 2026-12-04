@@ -476,9 +476,6 @@ let syncHeroDepthTheme = () => {};
 let onHeroCopyVisibilityChange = () => {};
 
 const isLightTheme = () => document.documentElement.dataset.theme === "light";
-// True while the theme-switch colour sweep grows. Hero rendering pauses so the
-// sweep gets clean frames; it resumes as soon as the theme flips.
-let themeRevealActive = false;
 
 // Production values captured with ?debugStepNoteSplat.
 const STEPNOTE_SPLAT_CONFIG = {
@@ -2371,7 +2368,7 @@ const initSplat = async () => {
     };
 
     const renderSplatFrame = ({ smoothed, delta, force, requestNextFrame }) => {
-      if (document.hidden || !splatInView || themeRevealActive) {
+      if (document.hidden || !splatInView) {
         return;
       }
 
@@ -4688,100 +4685,60 @@ const initThemeToggle = () => {
   };
 
   const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-  let themeTransitionRunning = false;
+  // Keep in sync with the 320ms in html.theme-fading (styles.css).
+  const THEME_FADE_MS = 320;
+  const RIPPLE_MS = 600;
+  let fadeTimer = null;
 
-  const SWEEP_GROW_MS = 520;
-  const SWEEP_FADE_MS = 260;
-  // Width of the soft leading edge; matches the 28px in .theme-sweep's mask.
-  const SWEEP_FEATHER_PX = 28;
-
-  // Colour sweep: a circle in the new theme's background colour grows from the
-  // click point, the theme flips underneath once the screen is covered, then
-  // the circle fades out. Deliberately not the View Transitions API: its
-  // full-page snapshots (including the WebGL hero) crashed Chrome when the
-  // toggle was spammed. This is a plain viewport-sized element instead.
-  const switchThemeWithSweep = async (nextTheme, event) => {
-    // One sweep at a time; clicks during a sweep are ignored.
-    if (themeTransitionRunning) {
-      return;
-    }
-
-    if (reducedMotionQuery?.matches || typeof document.body.animate !== "function") {
+  // Theme switch: every colour on the page fades to the new theme in place
+  // (nothing covers the page, so nothing flashes), and a soft ring ripples out
+  // from the toggle. Rapid clicks simply retarget the fade.
+  const switchThemeWithFade = (nextTheme, event) => {
+    if (reducedMotionQuery?.matches) {
       applyTheme(nextTheme, { persist: true });
       return;
     }
 
     const root = document.documentElement;
+    root.classList.add("theme-fading");
+    applyTheme(nextTheme, { persist: true });
+
+    window.clearTimeout(fadeTimer);
+    fadeTimer = window.setTimeout(() => {
+      root.classList.remove("theme-fading");
+    }, THEME_FADE_MS + 60);
+
     const rect = toggle.getBoundingClientRect();
     // Keyboard activation reports 0,0, so fall back to the button's centre.
     const fromPointer = event && (event.clientX || event.clientY);
-    const x = fromPointer ? event.clientX : rect.left + rect.width / 2;
-    const y = fromPointer ? event.clientY : rect.top + rect.height / 2;
-    const endRadius =
-      Math.hypot(
-        Math.max(x, window.innerWidth - x),
-        Math.max(y, window.innerHeight - y)
-      ) + SWEEP_FEATHER_PX;
+    const ripple = document.createElement("span");
+    ripple.className = "theme-ripple";
+    ripple.setAttribute("aria-hidden", "true");
+    ripple.style.left = `${fromPointer ? event.clientX : rect.left + rect.width / 2}px`;
+    ripple.style.top = `${fromPointer ? event.clientY : rect.top + rect.height / 2}px`;
+    document.body.append(ripple);
 
-    themeTransitionRunning = true;
-    // The page stays visible while the circle grows, but the hero renderers
-    // are paused so the sweep gets clean frames.
-    themeRevealActive = true;
-    root.classList.add("theme-revealing");
-
-    const sweep = document.createElement("div");
-    sweep.className = "theme-sweep";
-    sweep.dataset.to = nextTheme;
-    sweep.setAttribute("aria-hidden", "true");
-    sweep.style.setProperty("--sweep-x", `${x}px`);
-    sweep.style.setProperty("--sweep-y", `${y}px`);
-    document.body.append(sweep);
-
-    try {
-      await sweep.animate(
-        { "--sweep-radius": ["0px", `${endRadius}px`] },
-        {
-          duration: SWEEP_GROW_MS,
-          easing: "cubic-bezier(0.33, 0, 0.2, 1)",
-          fill: "forwards",
-        }
-      ).finished;
-
-      // Screen is covered: flip the theme with the 180ms colour transitions
-      // off so nothing is mid-fade when the cover lifts.
-      root.classList.add("theme-switching");
-      applyTheme(nextTheme, { persist: true });
-      themeRevealActive = false;
-      root.classList.remove("theme-revealing");
-      syncHeroDepthTheme();
-      // Let one frame paint in the new theme before lifting the cover.
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      root.classList.remove("theme-switching");
-
-      await sweep.animate(
-        { opacity: [1, 0] },
-        { duration: SWEEP_FADE_MS, easing: "ease-out", fill: "forwards" }
-      ).finished;
-    } catch (error) {
-      // Animation cancelled (e.g. element removed): make sure the theme lands.
-      if (root.dataset.theme !== nextTheme) {
-        applyTheme(nextTheme, { persist: true });
-      }
-    } finally {
-      sweep.remove();
-      root.classList.remove("theme-switching", "theme-revealing");
-      if (themeRevealActive) {
-        themeRevealActive = false;
-        syncHeroDepthTheme();
-      }
-      themeTransitionRunning = false;
+    if (typeof ripple.animate !== "function") {
+      ripple.remove();
+      return;
     }
+
+    ripple
+      .animate(
+        [
+          { transform: "translate(-50%, -50%) scale(0.15)", opacity: 0.55 },
+          { transform: "translate(-50%, -50%) scale(1)", opacity: 0 },
+        ],
+        { duration: RIPPLE_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+      )
+      .finished.catch(() => {})
+      .finally(() => ripple.remove());
   };
 
   toggle.addEventListener("click", (event) => {
     const nextTheme =
       document.documentElement.dataset.theme === "light" ? "dark" : "light";
-    switchThemeWithSweep(nextTheme, event);
+    switchThemeWithFade(nextTheme, event);
   });
 
   applyTheme(readSavedTheme());

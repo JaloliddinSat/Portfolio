@@ -2785,45 +2785,36 @@ html[data-theme="light"] .stepnote-project .tag img[src$="github.svg"] {
   }
 }
 
-/* Theme switch colour sweep (see switchThemeWithSweep in script.js): a
-   viewport-sized layer in the new theme's --bg colour, revealed as a growing
-   circle with a 28px soft edge. Colours mirror --bg in :root and
-   html[data-theme="light"]. */
-@property --sweep-radius {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
+/* Theme switch (see switchThemeWithFade in script.js). While html has
+   .theme-fading, every element fades its colours to the new theme; this
+   overrides elements' own transitions for that moment. Keep 320ms in sync
+   with THEME_FADE_MS. */
+html.theme-fading,
+html.theme-fading *:not(.theme-ripple),
+html.theme-fading *::before,
+html.theme-fading *::after {
+  transition-property: color, background-color, border-color, outline-color,
+    text-decoration-color, fill, stroke, box-shadow !important;
+  transition-duration: 320ms !important;
+  transition-timing-function: ease !important;
+  transition-delay: 0s !important;
 }
 
-.theme-sweep {
+/* Soft ring that ripples out from the toggle, in the new theme's text colour. */
+.theme-ripple {
   position: fixed;
-  inset: 0;
   z-index: 2147483647;
+  width: 280px;
+  height: 280px;
+  border-radius: 50%;
   pointer-events: none;
-  background: var(--sweep-color);
-  -webkit-mask-image: radial-gradient(
-    circle at var(--sweep-x) var(--sweep-y),
-    #000 calc(var(--sweep-radius) - 28px),
-    transparent var(--sweep-radius)
+  background: radial-gradient(
+    closest-side,
+    transparent 58%,
+    color-mix(in srgb, var(--text) 35%, transparent) 78%,
+    transparent 100%
   );
-  mask-image: radial-gradient(
-    circle at var(--sweep-x) var(--sweep-y),
-    #000 calc(var(--sweep-radius) - 28px),
-    transparent var(--sweep-radius)
-  );
-}
-
-.theme-sweep[data-to="light"] {
-  --sweep-color: #f3f3f4;
-}
-
-.theme-sweep[data-to="dark"] {
-  --sweep-color: #111111;
-}
-
-html.theme-switching,
-html.theme-switching *,
-html.theme-switching *::before,
-html.theme-switching *::after {
-  transition: none !important;
+  transform: translate(-50%, -50%) scale(0.15);
+  opacity: 0;
+  will-change: transform, opacity;
 }
