@@ -2784,3 +2784,27 @@ html[data-theme="light"] .stepnote-project .tag img[src$="github.svg"] {
     font-size: 1.2rem;
   }
 }
+
+/* Theme switch: circular reveal via the View Transitions API (see
+   initThemeToggle in script.js). The default cross-fade is disabled so only
+   the clip-path circle animates; the new theme sits on top while it grows. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}

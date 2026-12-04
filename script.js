@@ -4684,10 +4684,75 @@ const initThemeToggle = () => {
     }
   };
 
-  toggle.addEventListener("click", () => {
+  const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  let themeTransitionRunning = false;
+
+  // Circular reveal: the new theme spreads outward from the click point using
+  // the View Transitions API. Browsers without it (or users who prefer reduced
+  // motion) get the instant switch.
+  const switchThemeWithReveal = (nextTheme, event) => {
+    const root = document.documentElement;
+    const canAnimate =
+      typeof document.startViewTransition === "function" &&
+      !reducedMotionQuery?.matches &&
+      !themeTransitionRunning;
+
+    if (!canAnimate) {
+      applyTheme(nextTheme, { persist: true });
+      return;
+    }
+
+    const rect = toggle.getBoundingClientRect();
+    // Keyboard activation reports 0,0 — fall back to the button's centre.
+    const fromPointer = event && (event.clientX || event.clientY);
+    const x = fromPointer ? event.clientX : rect.left + rect.width / 2;
+    const y = fromPointer ? event.clientY : rect.top + rect.height / 2;
+    const radius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+
+    themeTransitionRunning = true;
+    // Kill the per-element 180ms colour transitions so the "new" snapshot is
+    // captured fully in the target theme rather than mid-fade.
+    root.classList.add("theme-switching");
+
+    // Don't await a frame in here: rendering is paused while this callback
+    // runs, so requestAnimationFrame would never fire and the transition would
+    // time out. The WebGL hero's rAF redraw still lands before the browser
+    // captures the new-state snapshot on the next frame.
+    const transition = document.startViewTransition(() => {
+      applyTheme(nextTheme, { persist: true });
+    });
+
+    transition.ready
+      .then(() => {
+        root.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${radius}px at ${x}px ${y}px)`,
+            ],
+          },
+          {
+            duration: 700,
+            easing: "cubic-bezier(0.65, 0, 0.35, 1)",
+            pseudoElement: "::view-transition-new(root)",
+          }
+        );
+      })
+      .catch(() => {});
+
+    transition.finished.finally(() => {
+      root.classList.remove("theme-switching");
+      themeTransitionRunning = false;
+    });
+  };
+
+  toggle.addEventListener("click", (event) => {
     const nextTheme =
       document.documentElement.dataset.theme === "light" ? "dark" : "light";
-    applyTheme(nextTheme, { persist: true });
+    switchThemeWithReveal(nextTheme, event);
   });
 
   applyTheme(readSavedTheme());
