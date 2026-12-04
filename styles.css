@@ -2796,7 +2796,7 @@ html[data-theme="light"] .stepnote-project .tag img[src$="github.svg"] {
    frame, which dropped the fade to ~10fps at desktop sizes; stepping it costs
    a single repaint and keeps the fade at 60fps. */
 html.theme-fading,
-html.theme-fading *:not(.theme-ripple),
+html.theme-fading *,
 html.theme-fading *::before,
 html.theme-fading *::after {
   transition-property: background-color, border-color, box-shadow,
@@ -2804,23 +2804,4 @@ html.theme-fading *::after {
   transition-duration: 320ms, 320ms, 320ms, 320ms, 0s, 0s, 0s, 0s !important;
   transition-delay: 0s, 0s, 0s, 0s, 120ms, 120ms, 120ms, 120ms !important;
   transition-timing-function: ease !important;
-}
-
-/* Soft ring that ripples out from the toggle, in the new theme's text colour. */
-.theme-ripple {
-  position: fixed;
-  z-index: 2147483647;
-  width: 280px;
-  height: 280px;
-  border-radius: 50%;
-  pointer-events: none;
-  background: radial-gradient(
-    closest-side,
-    transparent 58%,
-    color-mix(in srgb, var(--text) 35%, transparent) 78%,
-    transparent 100%
-  );
-  transform: translate(-50%, -50%) scale(0.15);
-  opacity: 0;
-  will-change: transform, opacity;
 }

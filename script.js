@@ -4687,13 +4687,11 @@ const initThemeToggle = () => {
   const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   // Keep in sync with the 320ms in html.theme-fading (styles.css).
   const THEME_FADE_MS = 320;
-  const RIPPLE_MS = 600;
   let fadeTimer = null;
 
-  // Theme switch: every colour on the page fades to the new theme in place
-  // (nothing covers the page, so nothing flashes), and a soft ring ripples out
-  // from the toggle. Rapid clicks simply retarget the fade.
-  const switchThemeWithFade = (nextTheme, event) => {
+  // Theme switch: the page's colours fade to the new theme in place. Rapid
+  // clicks simply retarget the fade.
+  const switchThemeWithFade = (nextTheme) => {
     if (reducedMotionQuery?.matches) {
       applyTheme(nextTheme, { persist: true });
       return;
@@ -4707,38 +4705,12 @@ const initThemeToggle = () => {
     fadeTimer = window.setTimeout(() => {
       root.classList.remove("theme-fading");
     }, THEME_FADE_MS + 60);
-
-    const rect = toggle.getBoundingClientRect();
-    // Keyboard activation reports 0,0, so fall back to the button's centre.
-    const fromPointer = event && (event.clientX || event.clientY);
-    const ripple = document.createElement("span");
-    ripple.className = "theme-ripple";
-    ripple.setAttribute("aria-hidden", "true");
-    ripple.style.left = `${fromPointer ? event.clientX : rect.left + rect.width / 2}px`;
-    ripple.style.top = `${fromPointer ? event.clientY : rect.top + rect.height / 2}px`;
-    document.body.append(ripple);
-
-    if (typeof ripple.animate !== "function") {
-      ripple.remove();
-      return;
-    }
-
-    ripple
-      .animate(
-        [
-          { transform: "translate(-50%, -50%) scale(0.15)", opacity: 0.55 },
-          { transform: "translate(-50%, -50%) scale(1)", opacity: 0 },
-        ],
-        { duration: RIPPLE_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
-      )
-      .finished.catch(() => {})
-      .finally(() => ripple.remove());
   };
 
-  toggle.addEventListener("click", (event) => {
+  toggle.addEventListener("click", () => {
     const nextTheme =
       document.documentElement.dataset.theme === "light" ? "dark" : "light";
-    switchThemeWithFade(nextTheme, event);
+    switchThemeWithFade(nextTheme);
   });
 
   applyTheme(readSavedTheme());
