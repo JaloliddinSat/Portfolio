@@ -2787,7 +2787,7 @@ html[data-theme="light"] .stepnote-project .tag img[src$="github.svg"] {
 
 /* Theme switch: circular reveal via the View Transitions API (see
    initThemeToggle in script.js). The default cross-fade is disabled so only
-   the clip-path circle animates; the new theme sits on top while it grows. */
+   the soft circular mask animates; the new theme sits on top while it grows. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
@@ -2800,6 +2800,15 @@ html[data-theme="light"] .stepnote-project .tag img[src$="github.svg"] {
 
 ::view-transition-new(root) {
   z-index: 2;
+  /* Soft-edged circle: opaque core fading to transparent. script.js animates
+     mask-size/mask-position from the click point; keep the 55% stop in sync
+     with REVEAL_SOLID_STOP there. */
+  -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 55%, transparent 100%);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 0 0;
+  mask-size: 0 0;
 }
 
 html.theme-switching,

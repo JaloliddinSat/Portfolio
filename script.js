@@ -476,6 +476,9 @@ let syncHeroDepthTheme = () => {};
 let onHeroCopyVisibilityChange = () => {};
 
 const isLightTheme = () => document.documentElement.dataset.theme === "light";
+// True while the theme-switch reveal animates. The browser is showing static
+// snapshots then, so live hero rendering is wasted work that steals frames.
+let themeRevealActive = false;
 
 // Production values captured with ?debugStepNoteSplat.
 const STEPNOTE_SPLAT_CONFIG = {
@@ -2368,7 +2371,7 @@ const initSplat = async () => {
     };
 
     const renderSplatFrame = ({ smoothed, delta, force, requestNextFrame }) => {
-      if (document.hidden || !splatInView) {
+      if (document.hidden || !splatInView || themeRevealActive) {
         return;
       }
 
@@ -4687,9 +4690,17 @@ const initThemeToggle = () => {
   const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   let themeTransitionRunning = false;
 
-  // Circular reveal: the new theme spreads outward from the click point using
-  // the View Transitions API. Browsers without it (or users who prefer reduced
-  // motion) get the instant switch.
+  // Fraction of the mask radius that is fully opaque; the rest is the soft
+  // gradient edge that leads the reveal.
+  const REVEAL_SOLID_STOP = 0.55;
+  const REVEAL_DURATION_MS = 650;
+  const SCROLL_KEYS = new Set([
+    "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ",
+  ]);
+
+  // Soft circular reveal: the new theme spreads outward from the click point
+  // behind a radial-gradient edge, via the View Transitions API. Browsers
+  // without it (or users who prefer reduced motion) get the instant switch.
   const switchThemeWithReveal = (nextTheme, event) => {
     const root = document.documentElement;
     const canAnimate =
@@ -4703,14 +4714,16 @@ const initThemeToggle = () => {
     }
 
     const rect = toggle.getBoundingClientRect();
-    // Keyboard activation reports 0,0 — fall back to the button's centre.
+    // Keyboard activation reports 0,0, so fall back to the button's centre.
     const fromPointer = event && (event.clientX || event.clientY);
     const x = fromPointer ? event.clientX : rect.left + rect.width / 2;
     const y = fromPointer ? event.clientY : rect.top + rect.height / 2;
-    const radius = Math.hypot(
+    const cornerDistance = Math.hypot(
       Math.max(x, window.innerWidth - x),
       Math.max(y, window.innerHeight - y)
     );
+    // Grow until the opaque core (not just the faded edge) covers every corner.
+    const maskRadius = cornerDistance / REVEAL_SOLID_STOP;
 
     themeTransitionRunning = true;
     // Kill the per-element 180ms colour transitions so the "new" snapshot is
@@ -4725,18 +4738,38 @@ const initThemeToggle = () => {
       applyTheme(nextTheme, { persist: true });
     });
 
+    // The snapshots can't scroll, so scrolling mid-reveal would move the page
+    // invisibly and then jump at the end. Finish the switch at once instead so
+    // scrolling stays responsive.
+    const skipOnScroll = (scrollEvent) => {
+      if (scrollEvent.type === "keydown" && !SCROLL_KEYS.has(scrollEvent.key)) {
+        return;
+      }
+      transition.skipTransition();
+    };
+    const scrollEvents = ["wheel", "touchmove", "keydown"];
+    scrollEvents.forEach((type) =>
+      window.addEventListener(type, skipOnScroll, { passive: true })
+    );
+
     transition.ready
       .then(() => {
+        // New snapshot is captured; pause live hero rendering until the end.
+        themeRevealActive = true;
+        root.classList.add("theme-revealing");
+
         root.animate(
           {
-            clipPath: [
-              `circle(0px at ${x}px ${y}px)`,
-              `circle(${radius}px at ${x}px ${y}px)`,
+            maskSize: ["0px 0px", `${maskRadius * 2}px ${maskRadius * 2}px`],
+            maskPosition: [
+              `${x}px ${y}px`,
+              `${x - maskRadius}px ${y - maskRadius}px`,
             ],
           },
           {
-            duration: 700,
-            easing: "cubic-bezier(0.65, 0, 0.35, 1)",
+            duration: REVEAL_DURATION_MS,
+            easing: "cubic-bezier(0.33, 0, 0.2, 1)",
+            fill: "forwards",
             pseudoElement: "::view-transition-new(root)",
           }
         );
@@ -4744,8 +4777,15 @@ const initThemeToggle = () => {
       .catch(() => {});
 
     transition.finished.finally(() => {
-      root.classList.remove("theme-switching");
+      scrollEvents.forEach((type) =>
+        window.removeEventListener(type, skipOnScroll)
+      );
+      root.classList.remove("theme-switching", "theme-revealing");
       themeTransitionRunning = false;
+      if (themeRevealActive) {
+        themeRevealActive = false;
+        syncHeroDepthTheme();
+      }
     });
   };
 

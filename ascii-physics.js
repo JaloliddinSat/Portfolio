@@ -426,6 +426,13 @@ export function initAsciiPhysics() {
 
   const tick = (time) => {
     frame = null;
+    // Theme-switch reveal shows static snapshots; skip physics and drawing so
+    // the animation gets the main thread, and don't bank the skipped time.
+    if (document.documentElement.classList.contains('theme-revealing')) {
+      lastTime = time;
+      frame = requestAnimationFrame(tick);
+      return;
+    }
     const frameStart = diagnostics ? performance.now() : 0;
     pairChecks = overlaps = maxBucket = 0;
     if (diagnostics && particles.length > diagnostics.flags.particleLimit) particles.length = diagnostics.flags.particleLimit;
