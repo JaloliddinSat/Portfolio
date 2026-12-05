@@ -11,7 +11,40 @@
       content="Portfolio website for Jaloliddin Satimov, a second-year Waterloo Mathematics student."
     />
     <title>Jalol Satimov | Portfolio</title>
-    <link rel="icon" type="image/png" sizes="512x512" href="/assets/favicon5.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" id="favicon" />
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+    <script>
+      // Blinks the >_ favicon's cursor while the tab is visible. Browsers do not
+      // animate SVG favicons, so this swaps between two files. Hidden tabs and
+      // reduced-motion visitors keep the static cursor-on icon.
+      (function () {
+        var link = document.getElementById("favicon");
+        var on = "/assets/favicon.svg";
+        var off = "/assets/favicon-off.svg";
+        var motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+        var timer = null;
+        var lit = true;
+        new Image().src = off;
+        function stop() {
+          clearInterval(timer);
+          timer = null;
+          lit = true;
+          link.href = on;
+        }
+        function sync() {
+          if (document.hidden || motion.matches) return stop();
+          if (timer) return;
+          timer = setInterval(function () {
+            lit = !lit;
+            link.href = lit ? on : off;
+          }, 530);
+        }
+        document.addEventListener("visibilitychange", sync);
+        if (motion.addEventListener) motion.addEventListener("change", sync);
+        sync();
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
