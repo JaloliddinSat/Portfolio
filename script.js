@@ -1,4 +1,4 @@
-import { HERO_OVERLAYS, overlayOpacity, overlayBackground, backdropColor } from './splat-overlay-core.mjs?v=5';
+import { HERO_OVERLAYS, overlayOpacity, overlayBackground, backdropColor } from './splat-overlay-core.mjs?v=7';
 
 const portfolioDiagnostics = window.__portfolioDiagnostics;
 
