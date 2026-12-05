@@ -15,31 +15,45 @@
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" id="favicon" />
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
     <script>
-      // Blinks the >_ favicon's cursor while the tab is visible. Browsers do not
-      // animate SVG favicons, so this swaps between two files. Hidden tabs and
+      // Blinks the >_ favicon's cursor while the tab is visible, in colours that
+      // follow the site theme (html[data-theme="light"]). Browsers do not
+      // animate SVG favicons, so this swaps files. Hidden tabs and
       // reduced-motion visitors keep the static cursor-on icon.
       (function () {
+        var root = document.documentElement;
         var link = document.getElementById("favicon");
-        var on = "/assets/favicon.svg";
-        var off = "/assets/favicon-off.svg";
+        var icons = {
+          dark: ["/assets/favicon.svg", "/assets/favicon-off.svg"],
+          light: ["/assets/favicon-light.svg", "/assets/favicon-light-off.svg"],
+        };
         var motion = window.matchMedia("(prefers-reduced-motion: reduce)");
         var timer = null;
         var lit = true;
-        new Image().src = off;
-        function stop() {
-          clearInterval(timer);
-          timer = null;
-          lit = true;
-          link.href = on;
+        [icons.dark[1], icons.light[0], icons.light[1]].forEach(function (src) {
+          new Image().src = src;
+        });
+        function paint() {
+          var set = root.dataset.theme === "light" ? icons.light : icons.dark;
+          var href = set[lit ? 0 : 1];
+          if (link.getAttribute("href") !== href) link.href = href;
         }
         function sync() {
-          if (document.hidden || motion.matches) return stop();
-          if (timer) return;
-          timer = setInterval(function () {
-            lit = !lit;
-            link.href = lit ? on : off;
-          }, 530);
+          if (document.hidden || motion.matches) {
+            clearInterval(timer);
+            timer = null;
+            lit = true;
+          } else if (!timer) {
+            timer = setInterval(function () {
+              lit = !lit;
+              paint();
+            }, 530);
+          }
+          paint();
         }
+        new MutationObserver(paint).observe(root, {
+          attributes: true,
+          attributeFilter: ["data-theme"],
+        });
         document.addEventListener("visibilitychange", sync);
         if (motion.addEventListener) motion.addEventListener("change", sync);
         sync();
