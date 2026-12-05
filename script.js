@@ -4186,9 +4186,8 @@ const initHeroScrollTransition = () => {
       hero.style.setProperty("--hero-collapse-overlay", String(collapseOverlay));
     }
 
-    // The wash element is display:none in dark mode, so the var is harmless
-    // there; writing it unconditionally avoids a theme-dependent branch and a
-    // stale value if the theme flips mid-scroll.
+    // Both themes show the wash (in their own page colour); writing it
+    // unconditionally also keeps the value fresh if the theme flips mid-scroll.
     const defaultLightWash =
       LIGHT_WASH_MAX * fadeBetween(smoothed, LIGHT_WASH_START, LIGHT_WASH_END);
     const lightWash =

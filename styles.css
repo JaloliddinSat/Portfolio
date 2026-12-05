@@ -644,23 +644,24 @@ html[data-theme="light"] .splat-stage {
   background-color: var(--overlay-backdrop, #111111);
 }
 
-/* Light theme only: a flat white wash that rises to 90% over the last stretch
-   of the hero scroll. Solid color + opacity-only animation on its own
-   compositor layer, so each frame is a layer-opacity change and never a paint.
-   It stays display:none in dark mode so it costs nothing there. */
+/* A flat wash in the page colour that rises to 90% over the last stretch of
+   the hero scroll, so the hero hands off to the page without a seam. Each
+   theme's colour is the page background as it looks with the grain over it
+   (dark #12110f -> #1a1917, light #f3efe7 -> #ede9e1). Solid colour +
+   opacity-only animation on its own compositor layer, so each frame is a
+   layer-opacity change and never a paint. */
 .splat-light-wash {
-  display: none;
   position: absolute;
   inset: 0;
   z-index: 3;
   pointer-events: none;
-  background: #ede9e1;
+  background: #1a1917;
   opacity: var(--hero-light-wash, 0);
   will-change: opacity;
 }
 
 html[data-theme="light"] .splat-light-wash {
-  display: block;
+  background: #ede9e1;
 }
 
 .splat-viewer {
