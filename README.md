@@ -8,7 +8,7 @@ I study Computational Mathematics and Statistics at the University of Waterloo, 
 
 - A 3D Gaussian splat as the opening scene, which reveals itself on load and changes as you scroll
 - My experience at WATonomous (autonomy software) and TradExim (full-stack)
-- Projects, including [StepNote](https://stepnote.jalolsatimov.com/), [Behaviourly](https://devpost.com/software/behaviourly) and [Job Crawler](https://jobdashboard.jalolsatimov.com/)
+- Projects, including [StepNote](https://stepnote.jalolsatimov.com/), [Behaviourly](https://devpost.com/software/behaviourly) and [Waypoint](https://jobdashboard.jalolsatimov.com/)
 - Light and dark themes, with layouts for both desktop and mobile
 - A private admin page for updating my résumé and adjusting some of the visual effects
 
