@@ -1,5 +1,5 @@
 import { HERO_OVERLAYS, overlayOpacity, overlayBackground, backdropColor } from './splat-overlay-core.mjs?v=7';
-import { GRAIN_PIXEL_RATIO, GRAIN_TILE, createGrainLoop, grainOffsets, grainTileSvg } from './film-grain-core.mjs?v=1';
+import { GRAIN_TILE, createGrainLoop, grainOffsets, grainPixelRatio, grainTileSvg } from './film-grain-core.mjs?v=2';
 
 const portfolioDiagnostics = window.__portfolioDiagnostics;
 
@@ -4734,8 +4734,9 @@ const initFilmGrain = async () => {
     return;
   }
 
+  const ratio = grainPixelRatio(window.devicePixelRatio);
   const tile = new Image();
-  tile.src = grainTileSvg({ scale: GRAIN_PIXEL_RATIO });
+  tile.src = grainTileSvg({ scale: ratio });
 
   try {
     await tile.decode();
@@ -4766,8 +4767,8 @@ const initFilmGrain = async () => {
 
     width = nextWidth;
     height = nextHeight;
-    canvas.width = Math.ceil(width * GRAIN_PIXEL_RATIO);
-    canvas.height = Math.ceil(height * GRAIN_PIXEL_RATIO);
+    canvas.width = Math.ceil(width * ratio);
+    canvas.height = Math.ceil(height * ratio);
     canvas.style.width = `${width}px`;
     canvas.style.height = `${height}px`;
     context.fillStyle = context.createPattern(tile, "repeat");

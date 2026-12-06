@@ -14,10 +14,21 @@ export const GRAIN_FPS = 10;
 // Per-theme strength of the static tiles in styles.css. The canvas is painted
 // with the dark tile and dimmed in light theme by --film-grain-opacity.
 export const GRAIN_ALPHA = { dark: 0.11, light: 0.085 };
-// The canvas is backed at 1x CSS pixels on every screen: on a 3x phone that is a
-// ninth of the GPU memory a device-pixel layer would take, and the grain is
-// meant to sit at about one CSS pixel anyway.
-export const GRAIN_PIXEL_RATIO = 1;
+// Highest backing resolution of the canvas, in device pixels per CSS pixel. The
+// grain keeps its size in CSS pixels either way; a higher ratio draws each
+// speck crisply instead of stretching 1x pixels into soft blocks. 2 matches
+// the detail of the static tile on retina screens, and on a 3x phone still
+// takes under half the memory of a full device-pixel layer.
+export const GRAIN_PIXEL_RATIO = 2;
+
+// The ratio for this screen: never above its own devicePixelRatio (a 1x
+// monitor gains nothing from a 2x canvas), never above GRAIN_PIXEL_RATIO, and
+// in half steps so a tile is always a whole number of device pixels and the
+// pattern repeats exactly every GRAIN_TILE CSS pixels.
+export function grainPixelRatio(devicePixelRatio = 1, cap = GRAIN_PIXEL_RATIO) {
+  const ratio = Math.round((Number(devicePixelRatio) || 1) * 2) / 2;
+  return Math.max(1, Math.min(cap, ratio));
+}
 
 const BASE_FREQUENCY = 0.85;
 const OCTAVES = 3;

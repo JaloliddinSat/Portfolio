@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
-  GRAIN_TILE, GRAIN_FPS, GRAIN_ALPHA, grainTileSvg, wrappedDistance, grainOffsets, grainShouldRun, createGrainLoop,
+  GRAIN_TILE, GRAIN_FPS, GRAIN_ALPHA, GRAIN_PIXEL_RATIO, grainPixelRatio, grainTileSvg, wrappedDistance, grainOffsets, grainShouldRun, createGrainLoop,
 } from '../film-grain-core.mjs';
 
 const css = await readFile(new URL('../styles.css', import.meta.url), 'utf8');
@@ -18,7 +18,13 @@ const lightOpacity = Number(css.match(/--film-grain-opacity: ([\d.]+)/g)[1].spli
 assert(Math.abs(lightOpacity - GRAIN_ALPHA.light / GRAIN_ALPHA.dark) < 0.001, 'light theme dims the dark tile to the light strength');
 const scaled = decodeURIComponent(grainTileSvg({ scale: 2 }));
 assert(scaled.includes("width='360'") && scaled.includes("baseFrequency='0.425'"), 'scaled tile keeps the grain size in CSS px');
-console.log('PASS: canvas tile matches the static grain in both themes');
+assert.equal(GRAIN_PIXEL_RATIO, 2);
+for (const [dpr, expected] of [[1, 1], [undefined, 1], [0.9, 1], [1.25, 1.5], [1.5, 1.5], [2, 2], [3, 2], [NaN, 1]]) {
+  const ratio = grainPixelRatio(dpr);
+  assert.equal(ratio, expected, `devicePixelRatio ${dpr} backs the canvas at ${expected}x`);
+  assert(Number.isInteger(GRAIN_TILE * ratio), 'a tile is a whole number of device pixels');
+}
+console.log('PASS: canvas tile matches the static grain in both themes, at a capped screen ratio');
 
 // Offsets: whole pixels inside one tile, every step a real jump, loop included.
 const offsets = grainOffsets();
