@@ -4036,6 +4036,19 @@ const initStepNoteSplat = async () => {
       syncAnimation();
     });
 
+    // The lightbox moves this stage between the card and a larger box. The
+    // viewer's own ResizeObserver (rootElement) resizes the renderer and the
+    // camera aspect, but a resize clears the canvas, so make sure the viewer is
+    // running to redraw it, then let the normal playback logic stop it again if
+    // the orbit is paused.
+    let lightboxSettleTimer = null;
+    stage.addEventListener("stepnote-lightbox-resize", () => {
+      ensureViewerRunning();
+      viewer.forceRenderNextFrame?.();
+      window.clearTimeout(lightboxSettleTimer);
+      lightboxSettleTimer = window.setTimeout(syncAnimation, 400);
+    });
+
     stage.addEventListener("stepnote-visibility-change", (event) => {
       expanded = Boolean(event.detail?.expanded);
       syncAnimation();
@@ -4084,6 +4097,45 @@ const initStepNoteProject = () => {
   playbackToggle.addEventListener("click", () => {
     setPlaybackPaused(playbackToggle.getAttribute("aria-pressed") !== "true");
   });
+
+  const card = stage.closest(".stepnote-project");
+
+  if (card && !DEBUG_STEPNOTE_SPLAT) {
+    const canOpen = () =>
+      stage.dataset.initialized === "true" &&
+      !stage.classList.contains("is-loading") &&
+      !stage.classList.contains("has-error");
+    const open = (trigger) => {
+      if (canOpen()) {
+        mediaLightbox.open(stage, trigger);
+      }
+    };
+
+    mediaLightbox.register({
+      kind: "splat",
+      frame: card,
+      media: stage,
+      playbackToggle,
+    });
+
+    card.querySelector(".stepnote-splat-expand-toggle")?.addEventListener("click", (event) => {
+      open(event.currentTarget);
+    });
+
+    // Only the visual side of the card opens it; text, links and buttons keep
+    // their normal behaviour.
+    card.addEventListener("click", (event) => {
+      if (
+        event.target.closest(
+          "a, button, .stepnote-project-details, .stepnote-project-header, .stepnote-project-skills",
+        )
+      ) {
+        return;
+      }
+
+      open(card);
+    });
+  }
 
   const startSplat = () => {
     if (stage.dataset.initialized === "true") {
@@ -4879,6 +4931,626 @@ const initHeroMotion = () => {
   syncFloatLoop();
 };
 
+// Media lightbox ------------------------------------------------------------
+// Clicking a live preview (the three clips and the StepNote splat) moves that
+// live node into a native <dialog>, morphing it from its card into a large
+// centred box. The node is moved, never copied, so playback and the WebGL
+// context carry on untouched. A clone of the card's text fades in below it.
+const mediaLightbox = (() => {
+  const MORPH_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+  const OPEN_MS = 560;
+  const CLOSE_MS = 380;
+  const sources = new Map();
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const SVG_CLOSE =
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>';
+  const SVG_PLAYBACK =
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path class="media-pause-icon" d="M6 4h3v12H6zm5 0h3v12h-3z" /><path class="media-play-icon" d="M6.5 4.25v11.5L15 10z" /></svg>';
+
+  let els = null;
+  let state = "closed"; // closed | opening | open | closing
+  let current = null; // { source, parent, nextSibling, trigger, observer }
+  let animations = [];
+  let resizeFrame = null;
+
+  const clamp = (value, minimum, maximum) =>
+    Math.min(maximum, Math.max(minimum, value));
+
+  const build = () => {
+    if (els) {
+      return els;
+    }
+
+    const dialog = document.createElement("dialog");
+    dialog.className = "media-lightbox";
+    dialog.setAttribute("aria-labelledby", "media-lightbox-title");
+    dialog.innerHTML = `
+      <div class="media-lightbox-scrim"></div>
+      <div class="media-lightbox-layout">
+        <div class="media-lightbox-inner">
+          <div class="media-lightbox-slot"></div>
+          <div class="media-lightbox-media">
+            <button class="media-playback-toggle media-lightbox-playback" type="button" aria-label="Pause preview" aria-pressed="false">${SVG_PLAYBACK}</button>
+          </div>
+          <div class="media-lightbox-info"></div>
+        </div>
+      </div>
+      <div class="media-lightbox-chrome">
+        <span class="media-lightbox-hint" aria-hidden="true">Esc</span>
+        <button class="media-lightbox-close" type="button" aria-label="Close preview">${SVG_CLOSE}</button>
+      </div>
+    `;
+    document.body.append(dialog);
+
+    els = {
+      dialog,
+      scrim: dialog.querySelector(".media-lightbox-scrim"),
+      layout: dialog.querySelector(".media-lightbox-layout"),
+      inner: dialog.querySelector(".media-lightbox-inner"),
+      slot: dialog.querySelector(".media-lightbox-slot"),
+      media: dialog.querySelector(".media-lightbox-media"),
+      info: dialog.querySelector(".media-lightbox-info"),
+      chrome: dialog.querySelector(".media-lightbox-chrome"),
+      playback: dialog.querySelector(".media-lightbox-playback"),
+      close: dialog.querySelector(".media-lightbox-close"),
+    };
+
+    els.close.addEventListener("click", () => close());
+    els.dialog.addEventListener("click", (event) => {
+      // Clicks on the empty area around the media and text count as backdrop.
+      if (
+        event.target === els.dialog ||
+        event.target === els.scrim ||
+        event.target === els.layout ||
+        event.target === els.inner
+      ) {
+        close();
+      }
+    });
+    els.dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      close();
+    });
+    // Some browsers let a repeated Escape close the dialog without a
+    // cancelable event; put everything back if that happens.
+    els.dialog.addEventListener("close", () => {
+      if (state !== "closed") {
+        finalize();
+      }
+    });
+    els.playback.addEventListener("click", () => {
+      current?.source.playbackToggle?.click();
+      syncPlayback();
+    });
+    window.addEventListener("resize", () => {
+      if (state === "closed" || resizeFrame !== null) {
+        return;
+      }
+
+      resizeFrame = window.requestAnimationFrame(() => {
+        resizeFrame = null;
+
+        if (state === "open") {
+          placeMedia(computeTarget(), false);
+          fireStageResize();
+        }
+      });
+    });
+
+    return els;
+  };
+
+  const syncPlayback = () => {
+    const toggle = current?.source.playbackToggle;
+
+    if (!toggle || !els) {
+      return;
+    }
+
+    els.playback.classList.toggle("is-paused", toggle.classList.contains("is-paused"));
+    els.playback.setAttribute("aria-pressed", toggle.getAttribute("aria-pressed") || "false");
+    els.playback.setAttribute("aria-label", toggle.getAttribute("aria-label") || "Pause preview");
+  };
+
+  const fireStageResize = () => {
+    if (current?.source.kind === "splat") {
+      current.source.media.dispatchEvent(new CustomEvent("stepnote-lightbox-resize"));
+    }
+  };
+
+  const rectOf = (element) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    return { left, top, width, height };
+  };
+
+  const getAspect = (source) => {
+    if (source.kind === "video") {
+      const { videoWidth, videoHeight } = source.media;
+
+      if (videoWidth > 0 && videoHeight > 0) {
+        return videoWidth / videoHeight;
+      }
+
+      const frameRect = source.frame.getBoundingClientRect();
+      return frameRect.width / Math.max(1, frameRect.height);
+    }
+
+    return source.aspect;
+  };
+
+  const computeTarget = () => {
+    const viewportWidth = els.layout.clientWidth || window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const compact = viewportWidth < 760;
+    const gutter = clamp(viewportWidth * 0.04, 16, 48);
+    const top = compact
+      ? 64
+      : clamp(viewportHeight * 0.09, 56, 96);
+    const aspect = clamp(current.aspect, 0.4, 4);
+    const maxHeight = compact
+      ? viewportHeight * 0.52
+      : Math.min(viewportHeight * 0.68, 760);
+    let width = Math.min(1180, viewportWidth - gutter * 2);
+    let height = width / aspect;
+
+    if (height > maxHeight) {
+      height = maxHeight;
+      width = height * aspect;
+    }
+
+    return {
+      left: (viewportWidth - width) / 2,
+      top,
+      width,
+      height,
+    };
+  };
+
+  const applyBox = (box) => {
+    Object.assign(els.media.style, {
+      left: `${box.left}px`,
+      top: `${box.top}px`,
+      width: `${box.width}px`,
+      height: `${box.height}px`,
+    });
+  };
+
+  // Keeps the in-flow slot (which positions the text) and the media box in sync.
+  const placeMedia = (box) => {
+    els.inner.style.paddingTop = `${box.top}px`;
+    els.slot.style.width = `${box.width}px`;
+    els.slot.style.height = `${box.height}px`;
+    els.info.style.width = `${box.width}px`;
+    applyBox(box);
+  };
+
+  const stripIds = (root) => {
+    root.removeAttribute("id");
+    root.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
+    return root;
+  };
+
+  const cloneOf = (root, selector) => {
+    const node = root.querySelector(selector);
+    return node ? stripIds(node.cloneNode(true)) : null;
+  };
+
+  const wrap = (className, children) => {
+    const element = document.createElement("div");
+    element.className = className;
+    children.filter(Boolean).forEach((child) => element.append(child));
+    return element;
+  };
+
+  const kicker = (text) => {
+    if (!text) {
+      return null;
+    }
+
+    const element = document.createElement("p");
+    element.className = "media-lightbox-kicker";
+    element.textContent = text;
+    return element;
+  };
+
+  const fillInfo = (source) => {
+    const card = source.card;
+    let main = [];
+    let side = [];
+    let title = null;
+
+    if (card.matches(".experience")) {
+      const head = cloneOf(card, ".experience-head");
+      title = head?.querySelector(".experience-company") || null;
+      main = [head, cloneOf(card, ".experience-points")];
+      side = [cloneOf(card, ".tag-list")];
+    } else if (card.matches(".stepnote-project")) {
+      const header = cloneOf(card, ".stepnote-project-header");
+      title = header?.querySelector(".stepnote-project-heading strong") || null;
+      main = [
+        kicker("Fig. 03.1 · StepNote"),
+        header,
+        cloneOf(card, ".stepnote-project-copy"),
+      ];
+      side = [cloneOf(card, ".stepnote-project-skills")];
+    } else {
+      const caption = card.querySelector(".media-caption")?.textContent.trim();
+      title = cloneOf(card, ".project-showcase-title");
+      main = [
+        kicker(caption),
+        title,
+        cloneOf(card, ".project-showcase-description"),
+      ];
+      side = [cloneOf(card, ".tag-list")];
+    }
+
+    if (title) {
+      title.id = "media-lightbox-title";
+    }
+
+    els.info.replaceChildren(
+      wrap("media-lightbox-info-main", main),
+      wrap("media-lightbox-info-side", side),
+    );
+  };
+
+  const setAnimations = (list) => {
+    animations = list.filter(Boolean);
+    return Promise.all(animations.map((animation) => animation.finished.catch(() => {})));
+  };
+
+  const cancelAnimations = () => {
+    animations.forEach((animation) => animation.cancel());
+    animations = [];
+  };
+
+  const animate = (element, keyframes, options) =>
+    element.animate(keyframes, { fill: "both", easing: MORPH_EASE, ...options });
+
+  const cropKeyframe = (crop) => ({
+    objectPosition: `${crop.x}% ${crop.y}%`,
+    transform: `translate(${crop.shiftX}%, ${crop.shiftY}%) scale(${crop.zoom})`,
+  });
+
+  const neutralCrop = {
+    objectPosition: "50% 50%",
+    transform: "translate(0%, 0%) scale(1)",
+  };
+
+  const infoItems = () => [
+    ...els.info.querySelectorAll(
+      ".media-lightbox-info-main > *, .media-lightbox-info-side > *",
+    ),
+  ];
+
+  const startStageResizePump = (durationMs) => {
+    if (current?.source.kind !== "splat") {
+      return () => {};
+    }
+
+    let active = true;
+    const pump = () => {
+      if (!active) {
+        return;
+      }
+
+      fireStageResize();
+      window.requestAnimationFrame(pump);
+    };
+
+    pump();
+    window.setTimeout(() => {
+      active = false;
+    }, durationMs + 50);
+
+    return () => {
+      active = false;
+    };
+  };
+
+  const open = (media, trigger) => {
+    const source = sources.get(media);
+
+    if (!source || state !== "closed" || !source.frame.isConnected) {
+      return;
+    }
+
+    build();
+
+    const first = rectOf(source.frame);
+    const frameStyle = getComputedStyle(source.frame);
+    const firstRadius = parseFloat(frameStyle.borderTopLeftRadius) || 12;
+    const reduce = reducedMotion.matches;
+
+    state = "opening";
+    source.card = source.frame.closest(".experience, .project-card") || source.frame;
+    source.aspect =
+      source.kind === "splat"
+        ? Math.max(1.2, first.width / Math.max(1, first.height))
+        : 0;
+    current = {
+      source,
+      parent: media.parentNode,
+      nextSibling: media.nextSibling,
+      trigger: trigger || null,
+      aspect: source.kind === "splat" ? source.aspect : getAspect(source),
+      firstRadius,
+      observer: null,
+    };
+
+    fillInfo(source);
+    els.dialog.classList.toggle("is-splat", source.kind === "splat");
+    document.documentElement.classList.add("media-lightbox-open");
+    els.dialog.showModal();
+    els.layout.scrollTop = 0;
+    els.layout.style.overflowY = "";
+
+    // Move the live node. Insert before the playback toggle so it sits behind it.
+    els.media.insertBefore(media, els.playback);
+    source.setOpen?.(true);
+    els.playback.hidden = !source.playbackToggle;
+
+    if (source.playbackToggle) {
+      syncPlayback();
+      current.observer = new MutationObserver(syncPlayback);
+      current.observer.observe(source.playbackToggle, {
+        attributes: true,
+        attributeFilter: ["class", "aria-pressed", "aria-label"],
+      });
+    }
+
+    const target = computeTarget();
+    placeMedia(target);
+
+    const crop = source.kind === "video" ? source.getCrop?.() : null;
+    const items = infoItems();
+    const finish = () => {
+      if (state !== "opening") {
+        return;
+      }
+
+      cancelAnimations();
+      state = "open";
+      els.close.focus({ preventScroll: true });
+      placeMedia(computeTarget());
+      fireStageResize();
+    };
+
+    if (reduce) {
+      const fade = els.dialog.animate(
+        { opacity: [0, 1] },
+        { duration: 160, fill: "both" },
+      );
+      animations = [fade];
+      fade.finished.then(finish, () => {});
+      fireStageResize();
+      return;
+    }
+
+    const list = [
+      animate(els.media, [
+        {
+          left: `${first.left}px`,
+          top: `${first.top}px`,
+          width: `${first.width}px`,
+          height: `${first.height}px`,
+          borderRadius: `${firstRadius}px`,
+        },
+        {
+          left: `${target.left}px`,
+          top: `${target.top}px`,
+          width: `${target.width}px`,
+          height: `${target.height}px`,
+          borderRadius: "18px",
+        },
+      ], { duration: OPEN_MS }),
+      animate(els.scrim, [{ opacity: 0 }, { opacity: 1 }], {
+        duration: 420,
+        easing: "ease-out",
+      }),
+      animate(els.chrome, [{ opacity: 0 }, { opacity: 1 }], {
+        duration: 320,
+        delay: 220,
+        easing: "ease-out",
+      }),
+      animate(els.playback, [{ opacity: 0 }, { opacity: 1 }], {
+        duration: 320,
+        delay: 260,
+        easing: "ease-out",
+      }),
+      ...items.map((item, index) =>
+        animate(
+          item,
+          [
+            { opacity: 0, transform: "translateY(12px)" },
+            { opacity: 1, transform: "translateY(0)" },
+          ],
+          { duration: 460, delay: 220 + index * 60 },
+        ),
+      ),
+    ];
+
+    if (crop) {
+      list.push(
+        animate(media, [cropKeyframe(crop), neutralCrop], { duration: OPEN_MS }),
+      );
+    }
+
+    const stopPump = startStageResizePump(OPEN_MS);
+    setAnimations(list).then(() => {
+      stopPump();
+      finish();
+    });
+  };
+
+  const finalize = () => {
+    if (!current || !els) {
+      return;
+    }
+
+    const { source, parent, nextSibling, trigger, observer } = current;
+    const media = source.media;
+
+    observer?.disconnect();
+    cancelAnimations();
+    media.getAnimations?.().forEach((animation) => animation.cancel());
+
+    if (media.parentNode !== parent || media.nextSibling !== nextSibling) {
+      parent.insertBefore(media, nextSibling);
+    }
+
+    [els.media, els.scrim, els.chrome, els.playback, els.slot, els.inner, els.info].forEach(
+      (element) => element.removeAttribute("style"),
+    );
+    els.layout.style.overflowY = "";
+    els.info.replaceChildren();
+
+    if (els.dialog.open) {
+      els.dialog.close();
+    }
+
+    document.documentElement.classList.remove("media-lightbox-open");
+    state = "closed";
+    current = null;
+    source.setOpen?.(false);
+
+    if (source.kind === "splat") {
+      media.dispatchEvent(new CustomEvent("stepnote-lightbox-resize"));
+    }
+
+    if (trigger?.isConnected && typeof trigger.focus === "function") {
+      trigger.focus({ preventScroll: true });
+    }
+  };
+
+  const close = () => {
+    if (state === "closed" || state === "closing") {
+      return;
+    }
+
+    const { source, firstRadius } = current;
+    const media = source.media;
+    const reduce = reducedMotion.matches;
+    const wasOpening = state === "opening";
+
+    state = "closing";
+
+    // Freeze where the box is right now (it may still be mid-morph), keep the
+    // layout from scrolling, and measure the card's current rect.
+    const now = rectOf(els.media);
+    const scrollTop = els.layout.scrollTop;
+    const crop = source.kind === "video" ? source.getCrop?.() : null;
+    const currentCropStyle = crop && wasOpening
+      ? {
+          objectPosition: getComputedStyle(media).objectPosition,
+          transform: getComputedStyle(media).transform,
+        }
+      : null;
+
+    cancelAnimations();
+    media.getAnimations?.().forEach((animation) => animation.cancel());
+    els.layout.style.overflowY = "hidden";
+    els.layout.scrollTop = scrollTop;
+
+    const home = rectOf(source.frame);
+
+    if (reduce) {
+      const fade = els.dialog.animate(
+        { opacity: [1, 0] },
+        { duration: 160, fill: "both" },
+      );
+      animations = [fade];
+      fade.finished.then(finalize, finalize);
+      return;
+    }
+
+    // The box is absolutely positioned inside the scrolling layout, so convert
+    // the viewport rects into layout coordinates.
+    const startBox = { left: now.left, top: now.top + scrollTop };
+    const endBox = { left: home.left, top: home.top + scrollTop };
+    const items = infoItems();
+
+    const list = [
+      animate(els.media, [
+        {
+          left: `${startBox.left}px`,
+          top: `${startBox.top}px`,
+          width: `${now.width}px`,
+          height: `${now.height}px`,
+          borderRadius: "18px",
+        },
+        {
+          left: `${endBox.left}px`,
+          top: `${endBox.top}px`,
+          width: `${home.width}px`,
+          height: `${home.height}px`,
+          borderRadius: `${firstRadius}px`,
+        },
+      ], { duration: CLOSE_MS }),
+      animate(els.scrim, [{ opacity: 1 }, { opacity: 0 }], {
+        duration: CLOSE_MS,
+        easing: "ease-in",
+      }),
+      animate(els.chrome, [{ opacity: 1 }, { opacity: 0 }], {
+        duration: 150,
+        easing: "ease-in",
+      }),
+      animate(els.playback, [{ opacity: 1 }, { opacity: 0 }], {
+        duration: 150,
+        easing: "ease-in",
+      }),
+      ...items.map((item) =>
+        animate(
+          item,
+          [
+            { opacity: 1, transform: "translateY(0)" },
+            { opacity: 0, transform: "translateY(8px)" },
+          ],
+          { duration: 150, easing: "ease-in" },
+        ),
+      ),
+    ];
+
+    if (crop) {
+      list.push(
+        animate(media, [currentCropStyle || neutralCrop, cropKeyframe(crop)], {
+          duration: CLOSE_MS,
+        }),
+      );
+    }
+
+    const stopPump = startStageResizePump(CLOSE_MS);
+    setAnimations(list).then(() => {
+      stopPump();
+      finalize();
+    });
+  };
+
+  const register = (source) => {
+    const { media, frame, kind } = source;
+
+    if (!media || !frame) {
+      return;
+    }
+
+    sources.set(media, source);
+
+    if (kind !== "video") {
+      return;
+    }
+
+    frame.addEventListener("click", (event) => {
+      if (event.target.closest(".media-playback-toggle")) {
+        return;
+      }
+
+      open(media, event.target.closest(".media-expand-toggle"));
+    });
+  };
+
+  return { register, open, close };
+})();
+
 const initConfiguredVideoFrame = ({
   frame,
   video,
@@ -4902,6 +5574,7 @@ const initConfiguredVideoFrame = ({
   let panel = null;
   let isInView = false;
   let userPaused = false;
+  let lightboxOpen = false;
   const playbackToggle = frame.querySelector(".media-playback-toggle");
 
   if (debugEnabled && storageKey) {
@@ -5213,6 +5886,12 @@ const initConfiguredVideoFrame = ({
       ([entry]) => {
         isInView = Boolean(entry?.isIntersecting);
 
+        // The clip lives in the lightbox while it is open, so the card
+        // scrolling in or out of view must not pause it.
+        if (lightboxOpen) {
+          return;
+        }
+
         if (isInView) {
           playIfVisible();
           return;
@@ -5245,6 +5924,30 @@ const initConfiguredVideoFrame = ({
   loadConfiguredVideo();
 
   if (!debugEnabled) {
+    mediaLightbox.register({
+      kind: "video",
+      frame,
+      media: video,
+      playbackToggle,
+      getCrop: () => ({
+        x: config.cropX,
+        y: config.cropY,
+        zoom: config.zoom,
+        shiftX: config.shiftX,
+        shiftY: config.shiftY,
+      }),
+      setOpen: (open) => {
+        lightboxOpen = open;
+
+        if (!open) {
+          if (isInView) {
+            playIfVisible();
+          } else {
+            pauseForOptimization();
+          }
+        }
+      },
+    });
     return;
   }
 
