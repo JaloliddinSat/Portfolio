@@ -5168,16 +5168,13 @@ const mediaLightbox = (() => {
       const header = cloneOf(card, ".stepnote-project-header");
       title = header?.querySelector(".stepnote-project-heading strong") || null;
       main = [
-        kicker("Fig. 03.1 · StepNote"),
         header,
         cloneOf(card, ".stepnote-project-copy"),
       ];
       side = [cloneOf(card, ".stepnote-project-skills")];
     } else {
-      const caption = card.querySelector(".media-caption")?.textContent.trim();
       title = cloneOf(card, ".project-showcase-title");
       main = [
-        kicker(caption),
         title,
         cloneOf(card, ".project-showcase-description"),
       ];
