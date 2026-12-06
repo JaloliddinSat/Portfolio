@@ -2810,14 +2810,14 @@ html.theme-fading *::after {
 :root {
   --film-grain-opacity: 1;
   --film-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='2 0 0 0 -.5 2 0 0 0 -.5 2 0 0 0 -.5 0 0 0 0 .11'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  --film-edges: linear-gradient(to right, rgba(0, 0, 0, 0.22), transparent 14%, transparent 86%, rgba(0, 0, 0, 0.22));
+  --film-edges: linear-gradient(to right, rgba(0, 0, 0, 0.32), transparent 17%, transparent 83%, rgba(0, 0, 0, 0.32));
   --film-photo-filter: sepia(0.14) saturate(0.9) contrast(0.93) brightness(1.03);
 }
 
 html[data-theme="light"] {
   --film-grain-opacity: 0.773; /* 0.085 / 0.11: the canvas is painted with the dark tile */
   --film-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='2 0 0 0 -.5 2 0 0 0 -.5 2 0 0 0 -.5 0 0 0 0 .085'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  --film-edges: linear-gradient(to right, rgba(70, 50, 30, 0.07), transparent 14%, transparent 86%, rgba(70, 50, 30, 0.07));
+  --film-edges: linear-gradient(to right, rgba(70, 50, 30, 0.1), transparent 17%, transparent 83%, rgba(70, 50, 30, 0.1));
 }
 
 body {
