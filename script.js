@@ -501,7 +501,7 @@ const STEPNOTE_ORBIT_FPS = 30;
 
 // Production values captured with ?debugWatonomousVideo.
 const WATONOMOUS_VIDEO_CONFIG = {
-  src: "/assets/watonomous-video.mp4",
+  src: "/assets/watonomous-video.mp4?v=20261206",
   aspectRatio: 1.66,
   cropX: 50,
   cropY: 51,
@@ -540,7 +540,7 @@ const PROJECT_VIDEO_CONFIGS = {
     trimEnd: 16.56,
   },
   "job-dashboard": {
-    src: "/assets/job-dashboard-video.mp4",
+    src: "/assets/job-dashboard-video.mp4?v=20261206",
     aspectRatio: 2.31,
     cropX: 50,
     cropY: 43,
