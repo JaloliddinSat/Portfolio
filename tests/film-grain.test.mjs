@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
-  GRAIN_TILE, GRAIN_FPS, GRAIN_ALPHA, GRAIN_PIXEL_RATIO, grainPixelRatio, grainTileSvg, wrappedDistance, grainOffsets, grainShouldRun, createGrainLoop,
+  GRAIN_TILE, GRAIN_FPS, GRAIN_STRENGTH, GRAIN_PIXEL_RATIO, grainPixelRatio, grainTileSvg, wrappedDistance, grainOffsets, grainShouldRun, createGrainLoop,
 } from '../film-grain-core.mjs';
 
 const css = await readFile(new URL('../styles.css', import.meta.url), 'utf8');
@@ -11,11 +11,11 @@ const script = await readFile(new URL('../script.js', import.meta.url), 'utf8');
 const normalise = (svg) => decodeURIComponent(svg.replace(/^data:image\/svg\+xml,/, '')).replace(/(['\s])0\./g, '$1.');
 const cssTiles = [...css.matchAll(/--film-grain: url\("([^"]+)"\)/g)].map(([, url]) => normalise(url));
 assert.equal(cssTiles.length, 2, 'dark and light static tiles');
-assert.equal(normalise(grainTileSvg({ alpha: GRAIN_ALPHA.dark })), cssTiles[0], 'canvas tile matches the dark static tile');
-assert.equal(normalise(grainTileSvg({ alpha: GRAIN_ALPHA.light })), cssTiles[1], 'canvas tile matches the light static tile');
+assert.equal(normalise(grainTileSvg({ strength: GRAIN_STRENGTH.dark })), cssTiles[0], 'canvas tile matches the dark static tile');
+assert.equal(normalise(grainTileSvg({ strength: GRAIN_STRENGTH.light })), cssTiles[1], 'canvas tile matches the light static tile');
 assert(css.includes(`var(--film-grain) 0 0 / ${GRAIN_TILE}px ${GRAIN_TILE}px repeat`), 'static tile size matches GRAIN_TILE');
 const lightOpacity = Number(css.match(/--film-grain-opacity: ([\d.]+)/g)[1].split(': ')[1]);
-assert(Math.abs(lightOpacity - GRAIN_ALPHA.light / GRAIN_ALPHA.dark) < 0.001, 'light theme dims the dark tile to the light strength');
+assert(Math.abs(lightOpacity - GRAIN_STRENGTH.light / GRAIN_STRENGTH.dark) < 0.001, 'light theme dims the dark tile to the light strength');
 const scaled = decodeURIComponent(grainTileSvg({ scale: 2 }));
 assert(scaled.includes("width='360'") && scaled.includes("baseFrequency='0.425'"), 'scaled tile keeps the grain size in CSS px');
 assert.equal(GRAIN_PIXEL_RATIO, 2);
@@ -25,6 +25,18 @@ for (const [dpr, expected] of [[1, 1], [undefined, 1], [0.9, 1], [1.25, 1.5], [1
   assert(Number.isInteger(GRAIN_TILE * ratio), 'a tile is a whole number of device pixels');
 }
 console.log('PASS: canvas tile matches the static grain in both themes, at a capped screen ratio');
+
+// Colour grain without a haze: opacity follows the grain noise's distance from
+// its middle in both directions, so midtones keep their level, plus softer
+// per-channel colour noise at half the grain frequency.
+const tile = decodeURIComponent(grainTileSvg({ scale: 2 }));
+assert(tile.includes("color-interpolation-filters='sRGB'"), 'grey is centred on mid-grey as seen on screen');
+assert(tile.includes("0 0 0 0.4 0 0 0 -0.2' result='up'") && tile.includes("0 0 0 -0.4 0 0 0 0.2' result='down'"), 'specks get opacity both above and below the middle');
+assert(tile.includes("<feComposite in='colour' in2='mask' operator='in'/>"), 'the speck colour takes the two-sided mask as its alpha');
+assert(!/values='[^']* 0 0 0 0 0\.\d+'/.test(tile), 'no uniform alpha haze');
+assert(tile.includes("baseFrequency='0.2125'"), 'colour noise is half the grain frequency, scaled with it');
+assert(!script.includes('.get("grain")') && !css.includes('film-grain-switcher'), 'comparison switcher is gone');
+console.log('PASS: two-sided colour grain with no uniform haze');
 
 // Offsets: whole pixels inside one tile, every step a real jump, loop included.
 const offsets = grainOffsets();

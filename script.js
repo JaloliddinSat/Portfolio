@@ -1,5 +1,5 @@
 import { HERO_OVERLAYS, overlayOpacity, overlayBackground, backdropColor } from './splat-overlay-core.mjs?v=7';
-import { GRAIN_TILE, createGrainLoop, grainOffsets, grainPixelRatio, grainTileSvg } from './film-grain-core.mjs?v=2';
+import { GRAIN_TILE, createGrainLoop, grainOffsets, grainPixelRatio, grainTileSvg } from './film-grain-core.mjs?v=4';
 
 const portfolioDiagnostics = window.__portfolioDiagnostics;
 

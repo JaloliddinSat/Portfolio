@@ -11,9 +11,10 @@
 // CSS px. Keep in step with the 180px --film-grain tile in styles.css.
 export const GRAIN_TILE = 180;
 export const GRAIN_FPS = 10;
-// Per-theme strength of the static tiles in styles.css. The canvas is painted
-// with the dark tile and dimmed in light theme by --film-grain-opacity.
-export const GRAIN_ALPHA = { dark: 0.11, light: 0.085 };
+// Per-theme grain strength: how opaque a speck gets per unit of distance from
+// the noise's middle value. The canvas is painted at the dark strength and
+// dimmed in light theme by --film-grain-opacity (light / dark).
+export const GRAIN_STRENGTH = { dark: 0.4, light: 0.3092 };
 // Highest backing resolution of the canvas, in device pixels per CSS pixel. The
 // grain keeps its size in CSS pixels either way; a higher ratio draws each
 // speck crisply instead of stretching 1x pixels into soft blocks. 2 matches
@@ -33,17 +34,42 @@ export function grainPixelRatio(devicePixelRatio = 1, cap = GRAIN_PIXEL_RATIO) {
 const BASE_FREQUENCY = 0.85;
 const OCTAVES = 3;
 
+// The colour noise: its amplitude, and its frequency relative to the grain.
+// Softer and blotchier than the grain, like the dye clouds of colour film.
+const COLOUR_STRENGTH = 0.6;
+const COLOUR_FREQUENCY = 0.5;
+
 const round = (value) => Number(value.toFixed(4));
 
 // The tile as an SVG data URL. `scale` renders it larger with the frequency
 // lowered to match, so the grain keeps its size in CSS pixels.
-export function grainTileSvg({ alpha = GRAIN_ALPHA.dark, scale = 1 } = {}) {
+//
+// Each speck's colour is grey from the grain noise plus a little independent
+// per-channel colour noise. Its opacity is the grain noise's distance from its
+// middle value times `strength`, so the specks lighten and darken in equal
+// measure and the grain averages out to nothing on midtones. A uniform alpha
+// would lay a light grey haze over everything instead: at the old 0.11 it
+// lifted black by about 20 levels for 5 levels of visible grain, which washed
+// out the hero. Here black lifts by about 5 levels. Filters
+// run in sRGB so the grey is centred on mid-grey as it looks on screen.
+export function grainTileSvg({ strength = GRAIN_STRENGTH.dark, scale = 1 } = {}) {
   const size = Math.round(GRAIN_TILE * scale);
+  const frequency = round(BASE_FREQUENCY / scale);
+  const g = round(strength);
+  const half = round(strength / 2);
   const svg =
     `<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}'>` +
-    `<filter id='n'><feTurbulence type='fractalNoise' baseFrequency='${round(BASE_FREQUENCY / scale)}' numOctaves='${OCTAVES}' stitchTiles='stitch'/>` +
-    `<feColorMatrix values='2 0 0 0 -.5 2 0 0 0 -.5 2 0 0 0 -.5 0 0 0 0 ${alpha}'/></filter>` +
-    `<rect width='100%' height='100%' filter='url(#n)'/></svg>`;
+    `<filter id='n' color-interpolation-filters='sRGB'>` +
+    `<feTurbulence type='fractalNoise' baseFrequency='${frequency}' numOctaves='${OCTAVES}' stitchTiles='stitch' result='l'/>` +
+    `<feColorMatrix in='l' values='2 0 0 0 -.5 2 0 0 0 -.5 2 0 0 0 -.5 0 0 0 0 1' result='grey'/>` +
+    `<feTurbulence type='fractalNoise' baseFrequency='${round(frequency * COLOUR_FREQUENCY)}' numOctaves='2' seed='7' stitchTiles='stitch' result='c'/>` +
+    `<feColorMatrix in='c' values='1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 1' result='chroma'/>` +
+    `<feComposite in='grey' in2='chroma' operator='arithmetic' k1='0' k2='1' k3='${COLOUR_STRENGTH}' k4='${round(-COLOUR_STRENGTH / 2)}' result='colour'/>` +
+    `<feColorMatrix in='l' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ${g} 0 0 0 ${-half}' result='up'/>` +
+    `<feColorMatrix in='l' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ${-g} 0 0 0 ${half}' result='down'/>` +
+    `<feComposite in='up' in2='down' operator='arithmetic' k1='0' k2='1' k3='1' k4='0' result='mask'/>` +
+    `<feComposite in='colour' in2='mask' operator='in'/>` +
+    `</filter><rect width='100%' height='100%' filter='url(#n)'/></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
