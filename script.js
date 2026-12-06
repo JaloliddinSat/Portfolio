@@ -502,14 +502,14 @@ const STEPNOTE_ORBIT_FPS = 30;
 // Production values captured with ?debugWatonomousVideo.
 const WATONOMOUS_VIDEO_CONFIG = {
   src: "/assets/watonomous-video.mp4?v=20261206",
-  aspectRatio: 1.66,
+  aspectRatio: 1.7582, // the clip's own 1920x1092, uncropped
   cropX: 50,
-  cropY: 51,
-  zoom: 1.31,
-  shiftX: -15,
-  shiftY: -13,
+  cropY: 50,
+  zoom: 1,
+  shiftX: 0,
+  shiftY: 0,
   trimStart: 0,
-  trimEnd: 10.77,
+  trimEnd: null, // play to the end
 };
 
 const WATONOMOUS_VIDEO_DEBUG_STORAGE_KEY = "watonomousVideoDebugConfig";
@@ -541,14 +541,14 @@ const PROJECT_VIDEO_CONFIGS = {
   },
   "job-dashboard": {
     src: "/assets/job-dashboard-video.mp4?v=20261206",
-    aspectRatio: 2.31,
+    aspectRatio: 1.8375, // the clip's own 2940x1600, uncropped
     cropX: 50,
-    cropY: 43,
-    zoom: 1.02,
+    cropY: 50,
+    zoom: 1,
     shiftX: 0,
-    shiftY: -2,
-    trimStart: 4.41,
-    trimEnd: 33.11,
+    shiftY: 0,
+    trimStart: 0,
+    trimEnd: null, // play to the end
   },
 };
 

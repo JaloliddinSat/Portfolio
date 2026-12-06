@@ -2964,10 +2964,18 @@ html.grain-live .about-portrait-frame::after {
   content: "";
 }
 
+/* Phones: no portrait, and no divider under the last fact (Contact). */
 @media (max-width: 700px) {
   .about-portrait {
-    width: 132px;
-    margin-top: 6px;
+    display: none;
+  }
+
+  .fact-list .fact:last-child {
+    border-bottom: 0;
+  }
+
+  .fact-list .fact:last-child::after {
+    content: none;
   }
 }
 
