@@ -59,6 +59,13 @@ const page=(path='/')=>middleware({env,request:new Request('https://portfolio.te
 let response=await page();assert.equal(JSON.parse(await response.text())[0][1],'0.25');assert.equal(response.headers.get('Cache-Control'),'no-store');
 assert((await (await page()).text()).includes('data-hero-camera-duration'),'camera duration reaches public pages with particles disabled');
 assert((await (await page()).text()).includes('data-hero-reveal-duration'),'cylinder duration reaches public pages independently');
+{const attr=(inserted)=>JSON.parse(inserted).find(([key])=>key==='data-grain-motion')?.[1];
+assert.equal(DEFAULT_SITE_SETTINGS.grainMotionEnabled,false,'moving grain is off by default');
+assert.equal(attr(await (await page()).text()),'off');
+for(const bad of [1,'true',null]) assert.equal((await call('settings','POST',{grainMotionEnabled:bad},cookie)).status,400);
+assert.equal((await call('settings','POST',{grainMotionEnabled:true},cookie)).status,200);
+assert.equal(attr(await (await page()).text()),'on');
+await call('settings','POST',{grainMotionEnabled:false},cookie);}
 {const inserted=JSON.parse(await (await page()).text());
 assert(!inserted.some(([key,value])=>(key==='src'||key==='href')&&/(script\.js|styles\.css)/.test(value)),'asset versions come from index.html; the middleware must not pin them');}
 assert.equal((await page('/ascii-physics.js')).status,404);assert.equal((await page('/ascii-physics.css')).status,404);

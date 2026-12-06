@@ -73,6 +73,7 @@ export async function onRequest(context) {
       element.setAttribute('data-grid-content-glow-multiplier', String(settings.gridContentGlowMultiplier));
       element.setAttribute('data-hero-camera-duration', String(settings.heroCameraDuration));
       element.setAttribute('data-hero-reveal-duration', String(settings.heroRevealDuration));
+      element.setAttribute('data-grain-motion', settings.grainMotionEnabled ? 'on' : 'off');
     } });
   if (!enabled) return rewriter.transform(response);
   return rewriter

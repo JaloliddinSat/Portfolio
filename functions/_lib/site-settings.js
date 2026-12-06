@@ -3,6 +3,7 @@ export const DEFAULT_SITE_SETTINGS = Object.freeze({
   heroCameraDuration: 3.2,
   heroRevealDuration: 3,
   gridContentGlowMultiplier: 0.25,
+  grainMotionEnabled: false,
   asciiEnabled: false,
   asciiGravityDimmingEnabled: true,
   asciiGravityDimmingMultiplier: 0.25,
@@ -48,8 +49,9 @@ const rules = {
   asciiCursorIdleTimeout: { min: 0, max: 60, label: 'Cursor idle timeout' },
   asciiCursorEscapeNudge: { min: 0, max: 600, label: 'Escape nudge' },
 };
+const booleanKeys = new Set(['asciiEnabled', 'asciiGravityDimmingEnabled', 'grainMotionEnabled']);
 const valid = (key, value) => {
-  if (key === 'asciiEnabled' || key === 'asciiGravityDimmingEnabled') return typeof value === 'boolean';
+  if (booleanKeys.has(key)) return typeof value === 'boolean';
   const rule = rules[key];
   return rule && typeof value === 'number' && Number.isFinite(value) &&
     (rule.choices ? rule.choices.includes(value) : value >= rule.min && value <= rule.max) &&
@@ -74,7 +76,8 @@ export function validateSiteSettingsPatch(raw) {
       const rule = rules[key];
       throw new Error(rule
         ? `${rule.label} must be ${rule.choices ? '20, 40, 60, 80, or 100 percent' : `${rule.integer ? 'a whole number ' : ''}between ${rule.min} and ${rule.max}`}.`
-        : key === 'asciiGravityDimmingEnabled' ? 'Choose whether gravity dimming is enabled.' : 'Choose whether floating ASCII is enabled.');
+        : key === 'asciiGravityDimmingEnabled' ? 'Choose whether gravity dimming is enabled.'
+          : key === 'grainMotionEnabled' ? 'Choose whether the film grain moves.' : 'Choose whether floating ASCII is enabled.');
     }
   }
   return raw;

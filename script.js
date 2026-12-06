@@ -4845,8 +4845,11 @@ const initFilmGrain = async () => {
     setTimer: (callback, ms) => window.setInterval(callback, ms),
     clearTimer: (timer) => window.clearInterval(timer),
   });
+  // The shimmer is opt-in from admin (grainMotionEnabled, set on <html> by the
+  // middleware). Off, or with no setting, the canvas stays as still grain.
+  const motionEnabled = root.dataset.grainMotion === "on";
   const sync = () => loop.sync({
-    hidden: document.hidden,
+    hidden: document.hidden || !motionEnabled,
     reducedMotion: Boolean(reducedMotionQuery?.matches),
     saveData: Boolean(connection?.saveData),
   });

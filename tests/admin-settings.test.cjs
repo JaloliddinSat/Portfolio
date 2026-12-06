@@ -30,6 +30,15 @@ vm.runInContext(fs.readFileSync('admin/admin.js', 'utf8'), scope);
 (async () => {
   await new Promise(setImmediate);
   assert.equal(node('#ascii-feature-toggle').checked, false);
+  assert.equal(node('#grain-motion-toggle').checked, false, 'moving grain starts off');
+  assert.equal(node('#grain-motion-toggle').disabled, false);
+  node('#grain-motion-toggle').checked = true;
+  await node('#grain-motion-toggle').events.change();
+  assert.equal(published.grainMotionEnabled, true);
+  node('#grain-motion-toggle').checked = false;
+  await node('#grain-motion-toggle').events.change();
+  assert.equal(published.grainMotionEnabled, false);
+  delete published.grainMotionEnabled;
   assert.equal(node('#ascii-tuning-fields').disabled, false);
   assert.equal(Number(node('#ascii-particle-limit').value), 240);
   assert.equal(Number(node('#grid-content-glow-multiplier').value),0.25);

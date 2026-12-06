@@ -74,6 +74,9 @@ const featureToggle = document.querySelector("#ascii-feature-toggle");
 const featureDetail = document.querySelector("#ascii-feature-detail");
 const settingsStatus = document.querySelector("#settings-status");
 let publishedAsciiEnabled = false;
+const grainToggle = document.querySelector("#grain-motion-toggle");
+const grainDetail = document.querySelector("#grain-motion-detail");
+let publishedGrainMotion = false;
 const tuningForm = document.querySelector("#ascii-settings-form");
 const tuningFields = document.querySelector("#ascii-tuning-fields");
 const tuningStatus = document.querySelector("#ascii-tuning-status");
@@ -156,6 +159,11 @@ const renderSiteSettings = (settings, preserveDraft = false) => {
   renderCameraSettings(settings);
   publishedAsciiEnabled = settings.asciiEnabled === true;
   featureToggle.checked = publishedAsciiEnabled;
+  publishedGrainMotion = settings.grainMotionEnabled === true;
+  grainToggle.checked = publishedGrainMotion;
+  grainDetail.textContent = publishedGrainMotion
+    ? "The grain shimmers. It still holds still for reduced motion and data saver."
+    : "The grain stays still. Same colour and strength, no shimmer.";
   if (!preserveDraft) {
     for (const [key, input] of Object.entries(tuningInputs)) {
       if (key === 'asciiGravityDimmingEnabled') input.checked = settings[key];
@@ -170,16 +178,19 @@ const renderSiteSettings = (settings, preserveDraft = false) => {
 
 const loadSiteSettings = async () => {
   featureToggle.disabled = true;
+  grainToggle.disabled = true;
   tuningFields.disabled = true;
   cameraFields.disabled = true;
   setStatus(settingsStatus);
   try {
     renderSiteSettings(await request("settings"));
     featureToggle.disabled = false;
+    grainToggle.disabled = false;
     tuningFields.disabled = false;
     cameraFields.disabled = false;
   } catch (error) {
     featureDetail.textContent = "Setting unavailable.";
+    grainDetail.textContent = "Setting unavailable.";
     setStatus(settingsStatus, error.message, "error");
     setStatus(cameraStatus, error.message, "error");
   }
@@ -207,6 +218,29 @@ featureToggle.addEventListener("change", async () => {
   } finally {
     featureToggle.disabled = false;
     tuningFields.disabled = false;
+  }
+});
+
+grainToggle.addEventListener("change", async () => {
+  const desired = grainToggle.checked;
+  grainToggle.disabled = true;
+  setStatus(settingsStatus, "Saving…");
+  try {
+    renderSiteSettings(await request("settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ grainMotionEnabled: desired }),
+    }), true);
+    setStatus(settingsStatus, desired ? "Grain moves on new page loads." : "Grain holds still on new page loads.", "success");
+  } catch (error) {
+    grainToggle.checked = publishedGrainMotion;
+    setStatus(settingsStatus, error.message, "error");
+    if (error.status === 401) {
+      showView(loginView);
+      setStatus(loginStatus, "Your session expired. Please sign in again.", "error");
+    }
+  } finally {
+    grainToggle.disabled = false;
   }
 });
 
