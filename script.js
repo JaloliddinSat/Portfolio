@@ -519,10 +519,10 @@ const STEPNOTE_GALLERY = {
   intervalMs: 4500,
   aspect: 2816 / 1940,
   slides: [
+    { src: "/assets/StepNote/stepnote-feedback.jpg", alt: "StepNote flagging an incorrect factorization step in a handwritten quadratic" },
     { src: "/assets/StepNote/stepnote-library.jpg", alt: "StepNote home screen with usage stats, the current plan and a library of folders and practice sessions" },
     { src: "/assets/StepNote/stepnote-modes.jpg", alt: "Choosing a StepNote study mode: note taking, learn, practice or exam" },
     { src: "/assets/StepNote/stepnote-write-check.jpg", alt: "Handwritten Math 137 notes on the StepNote canvas" },
-    { src: "/assets/StepNote/stepnote-feedback.jpg", alt: "StepNote flagging an incorrect factorization step in a handwritten quadratic" },
   ],
 };
 
@@ -4128,13 +4128,8 @@ const createStepNoteGallery = ({ slides, intervalMs }) => {
     dots.push(dot);
   });
 
-  // Detached on purpose: the lightbox's pause button proxies this button's
-  // clicks and mirrors its state attributes.
-  const playbackToggle = document.createElement("button");
-  playbackToggle.type = "button";
-
   let index = 0;
-  let userPaused = false;
+  let autoplayOff = false; // reduced motion
   let hovered = false;
   let focused = false;
   let active = false;
@@ -4159,7 +4154,7 @@ const createStepNoteGallery = ({ slides, intervalMs }) => {
   const schedule = () => {
     clearTimer();
 
-    if (!active || userPaused || hovered || focused || document.hidden) {
+    if (!active || autoplayOff || hovered || focused || document.hidden) {
       return;
     }
 
@@ -4191,19 +4186,6 @@ const createStepNoteGallery = ({ slides, intervalMs }) => {
     render();
     schedule();
   };
-
-  const setUserPaused = (paused) => {
-    userPaused = paused;
-    playbackToggle.classList.toggle("is-paused", paused);
-    playbackToggle.setAttribute("aria-pressed", String(paused));
-    playbackToggle.setAttribute(
-      "aria-label",
-      paused ? "Play slideshow" : "Pause slideshow",
-    );
-    schedule();
-  };
-
-  playbackToggle.addEventListener("click", () => setUserPaused(!userPaused));
 
   root.querySelector(".is-prev").addEventListener("click", () => goTo(index - 1));
   root.querySelector(".is-next").addEventListener("click", () => goTo(index + 1));
@@ -4329,7 +4311,7 @@ const createStepNoteGallery = ({ slides, intervalMs }) => {
       render();
       track.getBoundingClientRect();
       track.style.transition = "";
-      setUserPaused(reduced.matches);
+      autoplayOff = reduced.matches;
       document.addEventListener("keydown", onKeydown);
       document.addEventListener("visibilitychange", onVisibility);
       loadTimer = window.setTimeout(() => slides.forEach((_, i) => ensureLoaded(i)), 600);
@@ -4342,10 +4324,9 @@ const createStepNoteGallery = ({ slides, intervalMs }) => {
   };
 
   render();
-  setUserPaused(false);
   clearTimer();
 
-  return { element: root, playbackToggle, warm, setOpen };
+  return { element: root, warm, setOpen };
 };
 
 const initStepNoteProject = () => {
@@ -4386,7 +4367,6 @@ const initStepNoteProject = () => {
       frame: card,
       media: gallery.element,
       aspect: STEPNOTE_GALLERY.aspect,
-      playbackToggle: gallery.playbackToggle,
       // The splat stays in the card; pause it while the dialog hides it.
       setOpen: (isOpen) => {
         gallery.setOpen(isOpen);
@@ -5613,9 +5593,9 @@ const mediaLightbox = (() => {
     // Move the live node. Insert before the playback toggle so it sits behind it.
     els.media.insertBefore(media, els.playback);
     source.setOpen?.(true);
-    els.playback.hidden = !source.playbackToggle;
+    els.playback.hidden = source.kind !== "video";
 
-    if (source.playbackToggle) {
+    if (source.kind === "video" && source.playbackToggle) {
       syncPlayback();
       current.observer = new MutationObserver(syncPlayback);
       current.observer.observe(source.playbackToggle, {
@@ -5627,7 +5607,8 @@ const mediaLightbox = (() => {
     const target = computeTarget();
     placeMedia(target);
 
-    const crop = source.kind === "video" ? source.getCrop?.() : null;
+    const isVideo = source.kind === "video";
+    const crop = isVideo ? source.getCrop?.() : null;
     const items = infoItems();
     const finish = () => {
       if (state !== "opening") {
@@ -5677,11 +5658,11 @@ const mediaLightbox = (() => {
         delay: 220,
         easing: "ease-out",
       }),
-      animate(els.playback, [{ opacity: 0 }, { opacity: 1 }], {
+      ...(isVideo ? [animate(els.playback, [{ opacity: 0 }, { opacity: 1 }], {
         duration: 320,
         delay: 260,
         easing: "ease-out",
-      }),
+      })] : []),
       ...items.map((item, index) =>
         animate(
           item,
@@ -5771,7 +5752,8 @@ const mediaLightbox = (() => {
     // layout from scrolling, and measure the card's current rect.
     const now = rectOf(els.media);
     const scrollTop = els.layout.scrollTop;
-    const crop = source.kind === "video" ? source.getCrop?.() : null;
+    const isVideo = source.kind === "video";
+    const crop = isVideo ? source.getCrop?.() : null;
     const currentCropStyle = crop && wasOpening
       ? {
           objectPosition: getComputedStyle(media).objectPosition,
@@ -5827,10 +5809,10 @@ const mediaLightbox = (() => {
         duration: 150,
         easing: "ease-in",
       }),
-      animate(els.playback, [{ opacity: 1 }, { opacity: 0 }], {
+      ...(isVideo ? [animate(els.playback, [{ opacity: 1 }, { opacity: 0 }], {
         duration: 150,
         easing: "ease-in",
-      }),
+      })] : []),
       ...items.map((item) =>
         animate(
           item,

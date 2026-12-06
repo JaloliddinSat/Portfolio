@@ -14,7 +14,7 @@ export const GRAIN_FPS = 10;
 // Per-theme grain strength: how opaque a speck gets per unit of distance from
 // the noise's middle value. The canvas is painted at the dark strength and
 // dimmed in light theme by --film-grain-opacity (light / dark).
-export const GRAIN_STRENGTH = { dark: 0.4, light: 0.3092 };
+export const GRAIN_STRENGTH = { dark: 0.34, light: 0.3092 };
 // Highest backing resolution of the canvas, in device pixels per CSS pixel. The
 // grain keeps its size in CSS pixels either way; a higher ratio draws each
 // speck crisply instead of stretching 1x pixels into soft blocks. 2 matches

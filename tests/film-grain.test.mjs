@@ -31,7 +31,7 @@ console.log('PASS: canvas tile matches the static grain in both themes, at a cap
 // per-channel colour noise at half the grain frequency.
 const tile = decodeURIComponent(grainTileSvg({ scale: 2 }));
 assert(tile.includes("color-interpolation-filters='sRGB'"), 'grey is centred on mid-grey as seen on screen');
-assert(tile.includes("0 0 0 0.4 0 0 0 -0.2' result='up'") && tile.includes("0 0 0 -0.4 0 0 0 0.2' result='down'"), 'specks get opacity both above and below the middle');
+assert(tile.includes("0 0 0 0.34 0 0 0 -0.17' result='up'") && tile.includes("0 0 0 -0.34 0 0 0 0.17' result='down'"), 'specks get opacity both above and below the middle');
 assert(tile.includes("<feComposite in='colour' in2='mask' operator='in'/>"), 'the speck colour takes the two-sided mask as its alpha');
 assert(!/values='[^']* 0 0 0 0 0\.\d+'/.test(tile), 'no uniform alpha haze');
 assert(tile.includes("baseFrequency='0.2125'"), 'colour noise is half the grain frequency, scaled with it');
