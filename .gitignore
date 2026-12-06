@@ -6,3 +6,5 @@ assets/*.mov
 GaussianSplats3D/
 .wrangler/
 .DS_Store
+.claude/
+.cursor/

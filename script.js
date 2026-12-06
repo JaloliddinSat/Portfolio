@@ -1,4 +1,5 @@
 import { HERO_OVERLAYS, overlayOpacity, overlayBackground, backdropColor } from './splat-overlay-core.mjs?v=7';
+import { GRAIN_PIXEL_RATIO, GRAIN_TILE, createGrainLoop, grainOffsets, grainTileSvg } from './film-grain-core.mjs?v=1';
 
 const portfolioDiagnostics = window.__portfolioDiagnostics;
 
@@ -4716,6 +4717,103 @@ const initThemeToggle = () => {
 };
 
 
+// Live film grain (film-grain-core.mjs). One fixed canvas above the whole page,
+// hero and photos included, painted once with the static grain tile. It
+// shimmers by jumping its transform between offsets inside one tile from a
+// GRAIN_FPS interval, which is a composite with no layout or repaint. The
+// interval stops while the page is hidden, under reduced motion and with data
+// saver on; the canvas then stays as still grain. Until the canvas is painted,
+// and without JS, the static grain in body's background stands in, and
+// html.grain-live swaps one for the other in a single step.
+const initFilmGrain = async () => {
+  const root = document.documentElement;
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext?.("2d");
+
+  if (!context) {
+    return;
+  }
+
+  const tile = new Image();
+  tile.src = grainTileSvg({ scale: GRAIN_PIXEL_RATIO });
+
+  try {
+    await tile.decode();
+  } catch (error) {
+    console.warn("[GRAIN] Tile could not be decoded; keeping static grain:", error);
+    return;
+  }
+
+  canvas.className = "film-grain";
+  canvas.setAttribute("aria-hidden", "true");
+
+  // Viewport plus one tile, so every offset still covers the screen. The canvas
+  // only ever grows: the mobile URL bar and window resizes then cost at most a
+  // few repaints, and a fixed element larger than the viewport never scrolls.
+  let width = 0;
+  let height = 0;
+
+  const fit = () => {
+    const nextWidth = Math.max(width, Math.ceil(window.innerWidth) + GRAIN_TILE);
+    const nextHeight = Math.max(
+      height,
+      Math.ceil(Math.max(window.innerHeight, window.screen?.height || 0)) + GRAIN_TILE,
+    );
+
+    if (nextWidth === width && nextHeight === height) {
+      return;
+    }
+
+    width = nextWidth;
+    height = nextHeight;
+    canvas.width = Math.ceil(width * GRAIN_PIXEL_RATIO);
+    canvas.height = Math.ceil(height * GRAIN_PIXEL_RATIO);
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    context.fillStyle = context.createPattern(tile, "repeat");
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  };
+
+  const offsets = grainOffsets();
+  const apply = ([x, y]) => {
+    canvas.style.transform = `translate3d(${-x}px, ${-y}px, 0)`;
+  };
+
+  fit();
+  apply(offsets[0]);
+  document.body.append(canvas);
+  root.classList.add("grain-live");
+
+  const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const connection = navigator.connection;
+  const loop = createGrainLoop({
+    offsets,
+    apply,
+    setTimer: (callback, ms) => window.setInterval(callback, ms),
+    clearTimer: (timer) => window.clearInterval(timer),
+  });
+  const sync = () => loop.sync({
+    hidden: document.hidden,
+    reducedMotion: Boolean(reducedMotionQuery?.matches),
+    saveData: Boolean(connection?.saveData),
+  });
+
+  document.addEventListener("visibilitychange", sync);
+  reducedMotionQuery?.addEventListener?.("change", sync);
+  connection?.addEventListener?.("change", sync);
+  sync();
+
+  let resizeTimer = null;
+  window.addEventListener(
+    "resize",
+    () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(fit, 150);
+    },
+    { passive: true },
+  );
+};
+
 const initHeroMotion = () => {
   const motionTargets = [
     { element: document.querySelector(".hero-copy"), tilt: 8 },
@@ -5376,6 +5474,7 @@ initSplatLoadDebug();
 initHeroScrollTransition();
 initHeroAboutTransition();
 initThemeToggle();
+initFilmGrain();
 initMobileDockNavigation();
 initHeroActionLinks();
 initHeroMotion();

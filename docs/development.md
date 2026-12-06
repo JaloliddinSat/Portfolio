@@ -201,7 +201,12 @@ node tests/splat-color.test.mjs
 node tests/splat-reveal.test.mjs
 node tests/splat-camera-intro.test.mjs
 node tests/splat-cutoff.test.mjs
+node tests/film-grain.test.mjs
 ```
+
+### Film grain
+
+The grain is one fixed canvas above the whole page, hero and photos included (`initFilmGrain` in `script.js`, `film-grain-core.mjs`). It is painted once at 1x CSS pixels with the same feTurbulence tile as the static `--film-grain` in `styles.css`. It shimmers by jumping its transform between 16 offsets inside one tile from a 10fps interval, so each tick is a composite with no layout or repaint and the page idles between ticks. The interval stops while the tab is hidden, under reduced motion and with data saver on, leaving still grain. It sits at z-index 10015, above every `backdrop-filter` panel, so no blur ever resamples moving grain. Until the canvas is painted, and without JS, the static tile on `body` and the cards stands in; `html.grain-live` swaps them. `GRAIN_FPS` and `GRAIN_PIXEL_RATIO` are the cost knobs. `tests/film-grain.test.mjs` checks the canvas tile still matches the static tiles.
 
 ### Private distance fog preview
 

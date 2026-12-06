@@ -645,9 +645,12 @@ html[data-theme="light"] .splat-stage {
 }
 
 /* A flat wash in the page colour that rises to 90% over the last stretch of
-   the hero scroll, so the hero hands off to the page without a seam. Each
-   theme's colour is the page background as it looks with the grain over it
-   (dark #12110f -> #1a1917, light #f3efe7 -> #ede9e1). Solid colour +
+   the hero scroll, so the hero hands off to the page without a seam. With the
+   live grain canvas over everything (html.grain-live, see Film finish) the
+   wash is plain --bg and the same grain covers both. These fallback colours
+   are the page background as it looks with the static grain over it, for when
+   the canvas is not running (dark #12110f -> #201f1e, light #f3efe7 ->
+   #ebe7df). Solid colour +
    opacity-only animation on its own compositor layer, so each frame is a
    layer-opacity change and never a paint. */
 .splat-light-wash {
@@ -655,13 +658,13 @@ html[data-theme="light"] .splat-stage {
   inset: 0;
   z-index: 3;
   pointer-events: none;
-  background: #1a1917;
+  background: #201f1e;
   opacity: var(--hero-light-wash, 0);
   will-change: opacity;
 }
 
 html[data-theme="light"] .splat-light-wash {
-  background: #ede9e1;
+  background: #ebe7df;
 }
 
 .splat-viewer {
@@ -2791,20 +2794,29 @@ html.theme-fading *::after {
 }
 
 /* --- Film finish ----------------------------------------------------------
-   Grain and edge shading are painted into body's own background, which the
-   transparent content below the hero shows through. Nothing sits above the
-   page: no fixed overlays, blend modes or animation, so scrolling costs the
-   same as a flat colour and the hero splat keeps its own colour grade (it is
-   opaque and covers this background). The grain tile is rasterised once. */
+   Edge shading is painted into body's own background. The grain is one fixed
+   canvas above the whole page, hero and photos included (initFilmGrain in
+   script.js, film-grain-core.mjs). It is painted once and shimmers by jumping
+   its transform at 10fps from a timer, so each tick is a composite with no
+   layout or repaint and the page can idle between ticks. No blend mode: the
+   tile's own alpha does the work. It sits above every backdrop-filter panel so
+   no blur ever has to resample moving grain.
+
+   Until the canvas is painted, and without JS, the static tile below stands in
+   on body and the cards; html.grain-live swaps one for the other in a single
+   step. Keep the tiles in step with grainTileSvg (tests/film-grain.test.mjs
+   checks). */
 
 :root {
-  --film-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='2 0 0 0 -.5 2 0 0 0 -.5 2 0 0 0 -.5 0 0 0 0 .07'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --film-grain-opacity: 1;
+  --film-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='2 0 0 0 -.5 2 0 0 0 -.5 2 0 0 0 -.5 0 0 0 0 .11'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --film-edges: linear-gradient(to right, rgba(0, 0, 0, 0.22), transparent 14%, transparent 86%, rgba(0, 0, 0, 0.22));
   --film-photo-filter: sepia(0.14) saturate(0.9) contrast(0.93) brightness(1.03);
 }
 
 html[data-theme="light"] {
-  --film-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='2 0 0 0 -.5 2 0 0 0 -.5 2 0 0 0 -.5 0 0 0 0 .055'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --film-grain-opacity: 0.773; /* 0.085 / 0.11: the canvas is painted with the dark tile */
+  --film-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='2 0 0 0 -.5 2 0 0 0 -.5 2 0 0 0 -.5 0 0 0 0 .085'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --film-edges: linear-gradient(to right, rgba(70, 50, 30, 0.07), transparent 14%, transparent 86%, rgba(70, 50, 30, 0.07));
 }
 
@@ -2819,6 +2831,42 @@ body {
   background:
     var(--film-grain) 0 0 / 180px 180px repeat,
     var(--surface);
+}
+
+.film-grain {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10015; /* over the header, loader and blurred panels; under debug panels */
+  display: none;
+  pointer-events: none;
+  opacity: var(--film-grain-opacity);
+  will-change: transform;
+  contain: strict;
+}
+
+html.grain-live .film-grain {
+  display: block;
+}
+
+html.grain-live body {
+  background:
+    var(--film-edges),
+    var(--bg);
+}
+
+html.grain-live .project-card {
+  background: var(--surface);
+}
+
+html.grain-live .splat-light-wash {
+  background: var(--bg);
+}
+
+@media print {
+  .film-grain {
+    display: none !important;
+  }
 }
 
 /* Light bleed: a warm leak from the top-right corner while a card is hovered.
@@ -2899,12 +2947,18 @@ body {
   filter: sepia(0.1) saturate(0.92) contrast(0.95) brightness(1.02);
 }
 
-/* A little more grain on the print itself, kept light. */
+/* A little more grain on the print itself, kept light. The live grain canvas
+   already covers the portrait, so this static layer only stands in for it. */
+html.grain-live .about-portrait-frame::after {
+  content: none;
+}
+
 .about-portrait-frame::after {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background: var(--film-grain) 0 0 / 140px 140px repeat;
+  opacity: 0.65; /* keeps the portrait's grain as light as before */
   content: "";
 }
 
