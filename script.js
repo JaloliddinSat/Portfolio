@@ -514,6 +514,18 @@ const WATONOMOUS_VIDEO_CONFIG = {
 
 const WATONOMOUS_VIDEO_DEBUG_STORAGE_KEY = "watonomousVideoDebugConfig";
 
+// StepNote's lightbox shows these screenshots instead of the 3D splat.
+const STEPNOTE_GALLERY = {
+  intervalMs: 4500,
+  aspect: 2816 / 1940,
+  slides: [
+    { src: "/assets/StepNote/stepnote-library.jpg", alt: "StepNote home screen with usage stats, the current plan and a library of folders and practice sessions" },
+    { src: "/assets/StepNote/stepnote-modes.jpg", alt: "Choosing a StepNote study mode: note taking, learn, practice or exam" },
+    { src: "/assets/StepNote/stepnote-write-check.jpg", alt: "Handwritten Math 137 notes on the StepNote canvas" },
+    { src: "/assets/StepNote/stepnote-feedback.jpg", alt: "StepNote flagging an incorrect factorization step in a handwritten quadratic" },
+  ],
+};
+
 // Production values captured with ?debugProjectVideo=<id>.
 const PROJECT_VIDEO_CONFIGS = {
   behaviourly: {
@@ -4036,19 +4048,6 @@ const initStepNoteSplat = async () => {
       syncAnimation();
     });
 
-    // The lightbox moves this stage between the card and a larger box. The
-    // viewer's own ResizeObserver (rootElement) resizes the renderer and the
-    // camera aspect, but a resize clears the canvas, so make sure the viewer is
-    // running to redraw it, then let the normal playback logic stop it again if
-    // the orbit is paused.
-    let lightboxSettleTimer = null;
-    stage.addEventListener("stepnote-lightbox-resize", () => {
-      ensureViewerRunning();
-      viewer.forceRenderNextFrame?.();
-      window.clearTimeout(lightboxSettleTimer);
-      lightboxSettleTimer = window.setTimeout(syncAnimation, 400);
-    });
-
     stage.addEventListener("stepnote-visibility-change", (event) => {
       expanded = Boolean(event.detail?.expanded);
       syncAnimation();
@@ -4071,6 +4070,282 @@ const initStepNoteSplat = async () => {
     status.textContent = "Add /splats/StepNote.ksplat to activate this rotating preview";
     console.info("[STEPNOTE SPLAT] Waiting for StepNote.ksplat:", error);
   }
+};
+
+// Builds the detached screenshot gallery that StepNote's lightbox shows. It is
+// created once and handed to mediaLightbox as a "gallery" source; the splat
+// itself never leaves its card.
+const createStepNoteGallery = ({ slides, intervalMs }) => {
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const chevron = (direction) =>
+    `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${
+      direction === "prev" ? "M10 3.5 5.5 8l4.5 4.5" : "M6 3.5 10.5 8 6 12.5"
+    }" /></svg>`;
+  const count = slides.length;
+  const pad = (value) => String(value).padStart(2, "0");
+
+  const root = document.createElement("div");
+  root.className = "media-gallery";
+  root.setAttribute("role", "region");
+  root.setAttribute("aria-roledescription", "carousel");
+  root.setAttribute("aria-label", "StepNote screenshots");
+  root.innerHTML = `
+    <div class="media-gallery-track"></div>
+    <button class="media-gallery-nav is-prev" type="button" aria-label="Previous screenshot">${chevron("prev")}</button>
+    <button class="media-gallery-nav is-next" type="button" aria-label="Next screenshot">${chevron("next")}</button>
+    <div class="media-gallery-footer">
+      <span class="media-gallery-count" aria-live="polite"></span>
+      <div class="media-gallery-dots"></div>
+    </div>
+  `;
+
+  const track = root.querySelector(".media-gallery-track");
+  const counter = root.querySelector(".media-gallery-count");
+  const dotsHost = root.querySelector(".media-gallery-dots");
+  const images = [];
+  const dots = [];
+
+  slides.forEach((slide, slideIndex) => {
+    const item = document.createElement("div");
+    item.className = "media-gallery-slide";
+    item.setAttribute("role", "group");
+    item.setAttribute("aria-roledescription", "slide");
+    item.setAttribute("aria-label", `${slideIndex + 1} of ${count}`);
+    const image = document.createElement("img");
+    image.alt = slide.alt;
+    image.decoding = "async";
+    image.draggable = false;
+    image.addEventListener("load", () => image.classList.add("is-loaded"));
+    item.append(image);
+    track.append(item);
+    images.push(image);
+
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.setAttribute("aria-label", `Show screenshot ${slideIndex + 1}`);
+    dot.addEventListener("click", () => goTo(slideIndex));
+    dotsHost.append(dot);
+    dots.push(dot);
+  });
+
+  // Detached on purpose: the lightbox's pause button proxies this button's
+  // clicks and mirrors its state attributes.
+  const playbackToggle = document.createElement("button");
+  playbackToggle.type = "button";
+
+  let index = 0;
+  let userPaused = false;
+  let hovered = false;
+  let focused = false;
+  let active = false;
+  let timer = null;
+  let loadTimer = null;
+  let dragState = null;
+  let suppressClick = false;
+
+  const ensureLoaded = (slideIndex) => {
+    const image = images[slideIndex];
+
+    if (image && !image.getAttribute("src")) {
+      image.src = slides[slideIndex].src;
+    }
+  };
+
+  const clearTimer = () => {
+    window.clearTimeout(timer);
+    timer = null;
+  };
+
+  const schedule = () => {
+    clearTimer();
+
+    if (!active || userPaused || hovered || focused || document.hidden) {
+      return;
+    }
+
+    timer = window.setTimeout(() => goTo(index + 1), intervalMs);
+  };
+
+  const render = () => {
+    track.style.transform = `translateX(${-index * 100}%)`;
+    counter.textContent = `${pad(index + 1)} / ${pad(count)}`;
+    dots.forEach((dot, dotIndex) => {
+      if (dotIndex === index) {
+        dot.setAttribute("aria-current", "true");
+      } else {
+        dot.removeAttribute("aria-current");
+      }
+    });
+    slides.forEach((_, slideIndex) => {
+      images[slideIndex].closest(".media-gallery-slide").toggleAttribute(
+        "inert",
+        slideIndex !== index,
+      );
+    });
+  };
+
+  const goTo = (target) => {
+    index = ((target % count) + count) % count;
+    ensureLoaded(index);
+    track.style.transition = "";
+    render();
+    schedule();
+  };
+
+  const setUserPaused = (paused) => {
+    userPaused = paused;
+    playbackToggle.classList.toggle("is-paused", paused);
+    playbackToggle.setAttribute("aria-pressed", String(paused));
+    playbackToggle.setAttribute(
+      "aria-label",
+      paused ? "Play slideshow" : "Pause slideshow",
+    );
+    schedule();
+  };
+
+  playbackToggle.addEventListener("click", () => setUserPaused(!userPaused));
+
+  root.querySelector(".is-prev").addEventListener("click", () => goTo(index - 1));
+  root.querySelector(".is-next").addEventListener("click", () => goTo(index + 1));
+
+  root.addEventListener("pointerenter", (event) => {
+    if (event.pointerType === "mouse") {
+      hovered = true;
+      schedule();
+    }
+  });
+  root.addEventListener("pointerleave", () => {
+    hovered = false;
+    schedule();
+  });
+  root.addEventListener("focusin", () => {
+    focused = true;
+    schedule();
+  });
+  root.addEventListener("focusout", (event) => {
+    if (!root.contains(event.relatedTarget)) {
+      focused = false;
+      schedule();
+    }
+  });
+
+  // Swipe / drag on the track. Vertical pans still scroll the dialog.
+  track.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) {
+      return;
+    }
+
+    dragState = { id: event.pointerId, startX: event.clientX, dx: 0, moved: false };
+  });
+  track.addEventListener("pointermove", (event) => {
+    if (!dragState || event.pointerId !== dragState.id) {
+      return;
+    }
+
+    dragState.dx = event.clientX - dragState.startX;
+
+    if (!dragState.moved) {
+      if (Math.abs(dragState.dx) < 6) {
+        return;
+      }
+
+      dragState.moved = true;
+      try {
+        track.setPointerCapture(event.pointerId);
+      } catch {
+        // The pointer already ended; the drag still resolves on pointerup.
+      }
+      track.style.transition = "none";
+    }
+
+    track.style.transform = `translateX(calc(${-index * 100}% + ${dragState.dx}px))`;
+  });
+  const endDrag = (event) => {
+    if (!dragState || event.pointerId !== dragState.id) {
+      return;
+    }
+
+    const { dx, moved } = dragState;
+    dragState = null;
+
+    if (!moved) {
+      return;
+    }
+
+    suppressClick = true;
+    window.setTimeout(() => {
+      suppressClick = false;
+    }, 0);
+    const threshold = Math.max(40, root.clientWidth * 0.12);
+    track.style.transition = "";
+
+    if (event.type !== "pointercancel" && Math.abs(dx) > threshold) {
+      goTo(index + (dx < 0 ? 1 : -1));
+    } else {
+      render();
+      schedule();
+    }
+  };
+  track.addEventListener("pointerup", endDrag);
+  track.addEventListener("pointercancel", endDrag);
+  root.addEventListener(
+    "click",
+    (event) => {
+      if (suppressClick) {
+        event.stopPropagation();
+        event.preventDefault();
+      }
+    },
+    true,
+  );
+
+  const onKeydown = (event) => {
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      goTo(index + 1);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      goTo(index - 1);
+    }
+  };
+
+  const onVisibility = () => schedule();
+
+  // Warm the cache so the first slide is ready when the lightbox opens.
+  const warm = () => {
+    new Image().src = slides[0].src;
+  };
+
+  const setOpen = (open) => {
+    active = open;
+    window.clearTimeout(loadTimer);
+
+    if (open) {
+      hovered = false;
+      focused = false;
+      index = 0;
+      ensureLoaded(0);
+      track.style.transition = "none";
+      render();
+      track.getBoundingClientRect();
+      track.style.transition = "";
+      setUserPaused(reduced.matches);
+      document.addEventListener("keydown", onKeydown);
+      document.addEventListener("visibilitychange", onVisibility);
+      loadTimer = window.setTimeout(() => slides.forEach((_, i) => ensureLoaded(i)), 600);
+      schedule();
+    } else {
+      document.removeEventListener("keydown", onKeydown);
+      document.removeEventListener("visibilitychange", onVisibility);
+      clearTimer();
+    }
+  };
+
+  render();
+  setUserPaused(false);
+  clearTimer();
+
+  return { element: root, playbackToggle, warm, setOpen };
 };
 
 const initStepNoteProject = () => {
@@ -4101,22 +4376,29 @@ const initStepNoteProject = () => {
   const card = stage.closest(".stepnote-project");
 
   if (card && !DEBUG_STEPNOTE_SPLAT) {
-    const canOpen = () =>
-      stage.dataset.initialized === "true" &&
-      !stage.classList.contains("is-loading") &&
-      !stage.classList.contains("has-error");
+    const gallery = createStepNoteGallery(STEPNOTE_GALLERY);
     const open = (trigger) => {
-      if (canOpen()) {
-        mediaLightbox.open(stage, trigger);
-      }
+      mediaLightbox.open(gallery.element, trigger);
     };
 
     mediaLightbox.register({
-      kind: "splat",
+      kind: "gallery",
       frame: card,
-      media: stage,
-      playbackToggle,
+      media: gallery.element,
+      aspect: STEPNOTE_GALLERY.aspect,
+      playbackToggle: gallery.playbackToggle,
+      // The splat stays in the card; pause it while the dialog hides it.
+      setOpen: (isOpen) => {
+        gallery.setOpen(isOpen);
+        stage.dispatchEvent(new CustomEvent("stepnote-visibility-change", {
+          detail: { expanded: !isOpen },
+        }));
+      },
     });
+
+    const warm = () => gallery.warm();
+    card.addEventListener("pointerenter", warm, { once: true });
+    card.addEventListener("focusin", warm, { once: true });
 
     card.querySelector(".stepnote-splat-expand-toggle")?.addEventListener("click", (event) => {
       open(event.currentTarget);
@@ -4935,10 +5217,12 @@ const initHeroMotion = () => {
 };
 
 // Media lightbox ------------------------------------------------------------
-// Clicking a live preview (the three clips and the StepNote splat) moves that
-// live node into a native <dialog>, morphing it from its card into a large
-// centred box. The node is moved, never copied, so playback and the WebGL
-// context carry on untouched. A clone of the card's text fades in below it.
+// Clicking a live preview (the three clips) moves that live node into a native
+// <dialog>, morphing it from its card into a large centred box. The node is
+// moved, never copied, so playback carries on untouched. StepNote opens a
+// detached screenshot gallery instead (kind "gallery"); its splat stays in the
+// card. A clone of the card's text fades in below the media. A card may carry a
+// <template data-lightbox-overview> that replaces its short description there.
 const mediaLightbox = (() => {
   const MORPH_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
   const OPEN_MS = 560;
@@ -4949,12 +5233,16 @@ const mediaLightbox = (() => {
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>';
   const SVG_PLAYBACK =
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path class="media-pause-icon" d="M6 4h3v12H6zm5 0h3v12h-3z" /><path class="media-play-icon" d="M6.5 4.25v11.5L15 10z" /></svg>';
+  const SVG_CHEVRON_DOWN =
+    '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.25 8 10l4-3.75" /></svg>';
+  const MORE_THRESHOLD = 24;
 
   let els = null;
   let state = "closed"; // closed | opening | open | closing
   let current = null; // { source, parent, nextSibling, trigger, observer }
   let animations = [];
   let resizeFrame = null;
+  let moreFrame = null;
 
   const clamp = (value, minimum, maximum) =>
     Math.min(maximum, Math.max(minimum, value));
@@ -4978,6 +5266,9 @@ const mediaLightbox = (() => {
           <div class="media-lightbox-info"></div>
         </div>
       </div>
+      <div class="media-lightbox-more">
+        <button class="media-lightbox-more-button" type="button" tabindex="-1" aria-hidden="true">Scroll for more ${SVG_CHEVRON_DOWN}</button>
+      </div>
       <div class="media-lightbox-chrome">
         <span class="media-lightbox-hint" aria-hidden="true">Esc</span>
         <button class="media-lightbox-close" type="button" aria-label="Close preview">${SVG_CLOSE}</button>
@@ -4994,6 +5285,8 @@ const mediaLightbox = (() => {
       media: dialog.querySelector(".media-lightbox-media"),
       info: dialog.querySelector(".media-lightbox-info"),
       chrome: dialog.querySelector(".media-lightbox-chrome"),
+      more: dialog.querySelector(".media-lightbox-more"),
+      moreButton: dialog.querySelector(".media-lightbox-more-button"),
       playback: dialog.querySelector(".media-lightbox-playback"),
       close: dialog.querySelector(".media-lightbox-close"),
     };
@@ -5025,7 +5318,16 @@ const mediaLightbox = (() => {
       current?.source.playbackToggle?.click();
       syncPlayback();
     });
+    els.moreButton.addEventListener("click", () => {
+      els.layout.scrollBy({
+        top: els.layout.clientHeight * 0.7,
+        behavior: reducedMotion.matches ? "auto" : "smooth",
+      });
+    });
+    els.layout.addEventListener("scroll", () => scheduleMore(), { passive: true });
     window.addEventListener("resize", () => {
+      scheduleMore();
+
       if (state === "closed" || resizeFrame !== null) {
         return;
       }
@@ -5035,12 +5337,45 @@ const mediaLightbox = (() => {
 
         if (state === "open") {
           placeMedia(computeTarget(), false);
-          fireStageResize();
         }
       });
     });
 
+    if ("ResizeObserver" in window) {
+      new ResizeObserver(() => scheduleMore()).observe(els.inner);
+    }
+
     return els;
+  };
+
+  // The "Scroll for more" cue: shown only while the open lightbox has content
+  // below the fold.
+  const updateMore = () => {
+    if (!els) {
+      return;
+    }
+
+    const { layout } = els;
+    const hasMore =
+      state === "open" &&
+      layout.scrollHeight - layout.clientHeight - layout.scrollTop > MORE_THRESHOLD;
+
+    els.dialog.classList.toggle("has-more-below", hasMore);
+  };
+
+  const scheduleMore = () => {
+    if (moreFrame !== null) {
+      return;
+    }
+
+    moreFrame = window.requestAnimationFrame(() => {
+      moreFrame = null;
+      updateMore();
+    });
+  };
+
+  const hideMore = () => {
+    els?.dialog.classList.remove("has-more-below");
   };
 
   const syncPlayback = () => {
@@ -5053,12 +5388,6 @@ const mediaLightbox = (() => {
     els.playback.classList.toggle("is-paused", toggle.classList.contains("is-paused"));
     els.playback.setAttribute("aria-pressed", toggle.getAttribute("aria-pressed") || "false");
     els.playback.setAttribute("aria-label", toggle.getAttribute("aria-label") || "Pause preview");
-  };
-
-  const fireStageResize = () => {
-    if (current?.source.kind === "splat") {
-      current.source.media.dispatchEvent(new CustomEvent("stepnote-lightbox-resize"));
-    }
   };
 
   const rectOf = (element) => {
@@ -5156,8 +5485,24 @@ const mediaLightbox = (() => {
     return element;
   };
 
+  // A card's optional long overview. The template is inert on the page and is
+  // only cloned here.
+  const overviewOf = (card) => {
+    const template = card.querySelector("template[data-lightbox-overview]");
+
+    if (!template) {
+      return null;
+    }
+
+    const overview = document.createElement("div");
+    overview.className = "media-lightbox-overview";
+    overview.append(template.content.cloneNode(true));
+    return stripIds(overview);
+  };
+
   const fillInfo = (source) => {
     const card = source.card;
+    const overview = overviewOf(card);
     let main = [];
     let side = [];
     let title = null;
@@ -5165,21 +5510,30 @@ const mediaLightbox = (() => {
     if (card.matches(".experience")) {
       const head = cloneOf(card, ".experience-head");
       title = head?.querySelector(".experience-company") || null;
-      main = [head, cloneOf(card, ".experience-points")];
+      main = [head, overview || cloneOf(card, ".experience-points")];
       side = [cloneOf(card, ".tag-list")];
     } else if (card.matches(".stepnote-project")) {
       const header = cloneOf(card, ".stepnote-project-header");
       title = header?.querySelector(".stepnote-project-heading strong") || null;
-      main = [
-        header,
-        cloneOf(card, ".stepnote-project-copy"),
-      ];
+      const copy = cloneOf(card, ".stepnote-project-copy");
+
+      if (overview && copy) {
+        const paragraph = copy.querySelector(":scope > p");
+
+        if (paragraph) {
+          paragraph.replaceWith(overview);
+        } else {
+          copy.prepend(overview);
+        }
+      }
+
+      main = [header, copy];
       side = [cloneOf(card, ".stepnote-project-skills")];
     } else {
       title = cloneOf(card, ".project-showcase-title");
       main = [
         title,
-        cloneOf(card, ".project-showcase-description"),
+        overview || cloneOf(card, ".project-showcase-description"),
       ];
       side = [cloneOf(card, ".tag-list")];
     }
@@ -5223,31 +5577,6 @@ const mediaLightbox = (() => {
     ),
   ];
 
-  const startStageResizePump = (durationMs) => {
-    if (current?.source.kind !== "splat") {
-      return () => {};
-    }
-
-    let active = true;
-    const pump = () => {
-      if (!active) {
-        return;
-      }
-
-      fireStageResize();
-      window.requestAnimationFrame(pump);
-    };
-
-    pump();
-    window.setTimeout(() => {
-      active = false;
-    }, durationMs + 50);
-
-    return () => {
-      active = false;
-    };
-  };
-
   const open = (media, trigger) => {
     const source = sources.get(media);
 
@@ -5264,22 +5593,18 @@ const mediaLightbox = (() => {
 
     state = "opening";
     source.card = source.frame.closest(".experience, .project-card") || source.frame;
-    source.aspect =
-      source.kind === "splat"
-        ? Math.max(1.2, first.width / Math.max(1, first.height))
-        : 0;
     current = {
       source,
       parent: media.parentNode,
       nextSibling: media.nextSibling,
       trigger: trigger || null,
-      aspect: source.kind === "splat" ? source.aspect : getAspect(source),
+      aspect: getAspect(source),
       firstRadius,
       observer: null,
     };
 
     fillInfo(source);
-    els.dialog.classList.toggle("is-splat", source.kind === "splat");
+    hideMore();
     document.documentElement.classList.add("media-lightbox-open");
     els.dialog.showModal();
     els.layout.scrollTop = 0;
@@ -5313,7 +5638,7 @@ const mediaLightbox = (() => {
       state = "open";
       els.close.focus({ preventScroll: true });
       placeMedia(computeTarget());
-      fireStageResize();
+      scheduleMore();
     };
 
     if (reduce) {
@@ -5323,7 +5648,6 @@ const mediaLightbox = (() => {
       );
       animations = [fade];
       fade.finished.then(finish, () => {});
-      fireStageResize();
       return;
     }
 
@@ -5376,11 +5700,18 @@ const mediaLightbox = (() => {
       );
     }
 
-    const stopPump = startStageResizePump(OPEN_MS);
-    setAnimations(list).then(() => {
-      stopPump();
-      finish();
-    });
+    if (source.kind === "gallery") {
+      // Fade the screenshots in over the morph so the change from the card to
+      // the gallery isn't a hard cut.
+      list.push(
+        animate(media, [{ opacity: 0 }, { opacity: 1 }], {
+          duration: 200,
+          easing: "ease-out",
+        }),
+      );
+    }
+
+    setAnimations(list).then(finish);
   };
 
   const finalize = () => {
@@ -5395,7 +5726,10 @@ const mediaLightbox = (() => {
     cancelAnimations();
     media.getAnimations?.().forEach((animation) => animation.cancel());
 
-    if (media.parentNode !== parent || media.nextSibling !== nextSibling) {
+    if (!parent) {
+      // Detached sources (the gallery) have no home to return to.
+      media.remove();
+    } else if (media.parentNode !== parent || media.nextSibling !== nextSibling) {
       parent.insertBefore(media, nextSibling);
     }
 
@@ -5404,6 +5738,7 @@ const mediaLightbox = (() => {
     );
     els.layout.style.overflowY = "";
     els.info.replaceChildren();
+    hideMore();
 
     if (els.dialog.open) {
       els.dialog.close();
@@ -5413,10 +5748,6 @@ const mediaLightbox = (() => {
     state = "closed";
     current = null;
     source.setOpen?.(false);
-
-    if (source.kind === "splat") {
-      media.dispatchEvent(new CustomEvent("stepnote-lightbox-resize"));
-    }
 
     if (trigger?.isConnected && typeof trigger.focus === "function") {
       trigger.focus({ preventScroll: true });
@@ -5434,6 +5765,7 @@ const mediaLightbox = (() => {
     const wasOpening = state === "opening";
 
     state = "closing";
+    hideMore();
 
     // Freeze where the box is right now (it may still be mid-morph), keep the
     // layout from scrolling, and measure the card's current rect.
@@ -5519,11 +5851,17 @@ const mediaLightbox = (() => {
       );
     }
 
-    const stopPump = startStageResizePump(CLOSE_MS);
-    setAnimations(list).then(() => {
-      stopPump();
-      finalize();
-    });
+    if (source.kind === "gallery") {
+      list.push(
+        animate(media, [{ opacity: 1 }, { opacity: 0 }], {
+          duration: 160,
+          delay: CLOSE_MS - 160,
+          easing: "ease-in",
+        }),
+      );
+    }
+
+    setAnimations(list).then(finalize);
   };
 
   const register = (source) => {

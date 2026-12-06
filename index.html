@@ -149,7 +149,7 @@
         }, 15000);
       })();
     </script>
-    <link rel="stylesheet" href="styles.css?v=20261206-media-lightbox" />
+    <link rel="stylesheet" href="styles.css?v=20261206-lightbox-2" />
     <script type="importmap">
       {
         "imports": {
@@ -478,7 +478,7 @@
                   <h3 class="project-showcase-title">
                     <a href="https://jobdashboard.jalolsatimov.com/" target="_blank" rel="noopener noreferrer">Waypoint <svg class="icon-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg></a>
                   </h3>
-                  <p class="project-showcase-description">A private, serverless job-search workspace. It scans GitHub lists, careers pages, Indeed and LinkedIn every few minutes, ranks postings, and alerts my phone, while a Claude agent handles daily outreach under strict caps.</p>
+                  <p class="project-showcase-description">A private, serverless job-search system. It scans GitHub, careers pages, Indeed and LinkedIn every minute, ranks postings and alerts my phone.</p>
                   <ul class="tag-list" aria-label="Waypoint technologies">
                     <li class="tag project-showcase-skill"><img src="/assets/skills/typescript.svg" alt="" width="14" height="14" loading="lazy" decoding="async"><span>TypeScript</span></li>
                     <li class="tag project-showcase-skill"><img src="/assets/skills/react.svg" alt="" width="14" height="14" loading="lazy" decoding="async"><span>React</span></li>
@@ -487,6 +487,23 @@
                     <li class="tag project-showcase-skill"><img src="/assets/skills/nodedotjs.svg" alt="" width="14" height="14" loading="lazy" decoding="async"><span>Node.js</span></li>
                     <li class="tag project-showcase-skill"><img src="/assets/skills/playwright.svg" alt="" width="14" height="14" loading="lazy" decoding="async"><span>Playwright</span></li>
                   </ul>
+                  <template data-lightbox-overview>
+                    <p class="overview-lead">Waypoint is a private, serverless system that runs my internship search end to end.</p>
+                    <div class="overview-sections">
+                      <section class="overview-section">
+                        <h4 class="overview-heading">Finding postings</h4>
+                        <p>A Cloudflare Worker checks GitHub lists, <strong>13 careers-page systems</strong>, Indeed and LinkedIn <strong>every minute</strong>. It de-duplicates and ranks what it finds, and it sends alerts to my phone when a relevant posting goes live.</p>
+                      </section>
+                      <section class="overview-section">
+                        <h4 class="overview-heading">Tracking &amp; outreach</h4>
+                        <p>It reads my inbox to update application status automatically. A scheduled <strong>Claude agent, connected over MCP</strong>, finds people at target companies, verifies their emails and sends personalised outreach.</p>
+                      </section>
+                      <section class="overview-section">
+                        <h4 class="overview-heading">Guardrails</h4>
+                        <p>The Worker enforces every limit, including <strong>send caps</strong> and an <strong>automatic pause if bounces rise</strong>.</p>
+                      </section>
+                    </div>
+                  </template>
                 </div>
               </article>
             </div>
@@ -565,6 +582,6 @@
       </main>
     </div>
 
-    <script type="module" src="script.js?v=20261206-grain-toggle"></script>
+    <script type="module" src="script.js?v=20261206-lightbox-2"></script>
   </body>
 </html>
