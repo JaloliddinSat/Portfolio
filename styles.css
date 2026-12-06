@@ -3033,7 +3033,7 @@ html.grain-live .about-portrait-frame::after {
 .experience-video-placeholder,
 .project-video-frame,
 .stepnote-project {
-  cursor: zoom-in;
+  cursor: pointer;
 }
 
 .stepnote-project a,
