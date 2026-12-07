@@ -67,8 +67,8 @@ console.log('PASS: visible initial motion and configurable A-to-B duration');
   for(const bad of [-100,0,NaN,Infinity,undefined]) plain.boost(bad);
   assert.equal(plain.now(9100),9100,'negative and non-finite boosts are ignored');
 
-  const clock=createIntroClock();clock.start(0);clock.boost(1000);
-  let previous=0,pending=1000,real=0;
+  const clock=createIntroClock();clock.start(0);clock.boost(700);
+  let previous=0,pending=700,real=0;
   for(let frame=1;frame<=200;frame++) {
     real=frame*16;
     const now=clock.now(real);
@@ -78,11 +78,15 @@ console.log('PASS: visible initial motion and configurable A-to-B duration');
     assert(added<=pending*.15+1e-9,'one frame takes only a small share of the pending boost');
     pending-=added;previous=now;
   }
-  assert(Math.abs(previous-real-1000)<1,'the whole boost arrives');
+  assert(Math.abs(previous-real-700)<1,'the whole boost arrives');
   assert(clock.now(real-100)>=previous,'a stale reading cannot rewind the clock');
 
   const capped=createIntroClock();capped.start(0);capped.boost(1e9);capped.boost(1e9);
   assert(Math.abs(capped.now(5000)-5000-HERO_INTRO_BOOST.maxPendingMs)<1,'pending boost is capped');
+  assert(HERO_INTRO_BOOST.maxPendingMs<HERO_CAMERA_INTRO.durationMs/3,'one flick cannot skip most of the intro');
+
+  const skipped=createIntroClock();skipped.finish();skipped.start(0);skipped.finish();skipped.boost(100);
+  assert(skipped.now(32)>10250,'finish passes the longest configurable intro within two frames, uncut by later scrolling');
 
   const intro=createHeroCameraIntro(options),boosted=createIntroClock();
   boosted.start(0);intro.start(0);

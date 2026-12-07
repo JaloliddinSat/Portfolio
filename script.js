@@ -713,8 +713,9 @@ const installHeroIntroBoost = ({ config, clock, isPlaying, requestFrame }) => {
       boost(config.arrowPx * config.wheelMsPerPx);
     } else if (event.key === "PageDown" || (event.key === " " && !event.shiftKey)) {
       boost(window.innerHeight * 0.8 * config.wheelMsPerPx);
-    } else if (event.key === "End") {
-      boost(config.maxPendingMs);
+    } else if (event.key === "End" && isPlaying()) {
+      clock.finish();
+      requestFrame();
     }
   }, options);
 };
@@ -1831,7 +1832,7 @@ const initSplat = async () => {
       import(SPLAT_RENDERER_URL),
       import('./splat-color-renderer.mjs?v=1'),
       import('./splat-reveal.mjs?v=12'),
-      import('./splat-camera-intro.mjs?v=5'),
+      import('./splat-camera-intro.mjs?v=6'),
       import('./splat-cutoff-core.mjs?v=2'),
       import('./splat-fog-core.mjs?v=4'),
       import('./splat-camera-clip-core.mjs?v=2'),

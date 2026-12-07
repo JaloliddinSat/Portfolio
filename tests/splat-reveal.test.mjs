@@ -109,33 +109,80 @@ const indexHtml = await (await import('node:fs/promises')).readFile('index.html'
 assert(!/hero-intro-play[\s\S]{0,40}\}, 2000\)/.test(indexHtml),'the 2s inline cap is gone; the loader holds the copy until the reveal');
 assert(indexHtml.includes('root.classList.add("hero-intro-play");\n          }\n        }, 15000);'),'copy is released if the module never initialises');
 // Run the inline lock script itself: it must intercept wheel and touch before the
-// module loads, and keep absorbing a gesture that outlives the lock.
+// module loads, and hand a scroll that outlives the lock straight to the page.
 {
   const source=[...indexHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).find(s=>s.includes('shouldLockScroll'));
-  const classes=new Set(),listeners={};
-  let now=1000;
-  const classList={add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c)};
-  const window={matchMedia:()=>({matches:false}),setTimeout(){},addEventListener(type,fn,options){listeners[type]={fn,options};}};
   const {runInNewContext}=await import('node:vm');
-  runInNewContext(source,{window,history:{},location:{hash:''},performance:{now:()=>now},sessionStorage:{getItem:()=>null},
-    document:{documentElement:{classList},head:{appendChild(){}},createElement:()=>({}),querySelector:()=>null}});
-  const prevented=(type,touches=[])=>{let stopped=false;listeners[type].fn({touches,preventDefault(){stopped=true;}});return stopped;};
-  assert.equal(listeners.wheel.options.passive,false,'wheel is intercepted before the module loads');
-  assert.equal(listeners.touchmove.options.passive,false,'touch scrolling is intercepted on iOS');
-  assert(prevented('wheel'),'wheel is blocked while the intro plays');
-  prevented('touchstart',[{}]);
-  assert(prevented('touchmove',[{}]),'touch is blocked while the intro plays');
-  classList.remove('splat-reveal-pending');
-  assert(prevented('touchmove',[{}]),'a finger still down at the release does not start scrolling');
-  prevented('touchend',[{}]);
-  assert(prevented('touchmove',[{}]),'the latch holds until every finger lifts');
-  prevented('touchend');prevented('touchstart',[{}]);
-  assert(!prevented('touchmove',[{}]),'the next swipe scrolls');
-  for(let i=0;i<10;i++){now+=100;assert(prevented('wheel'),'continuing wheel momentum stays absorbed');}
-  now+=200;
-  assert(!prevented('wheel'),'after a pause the wheel scrolls again');
-  now+=16;
-  assert(!prevented('wheel'),'and keeps scrolling');
+  const lockScript=()=>{
+    const classes=new Set(),listeners={},scrolls=[];
+    let now=1000,frame=null;
+    const classList={add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c)};
+    const window={matchMedia:()=>({matches:false}),setTimeout(){},addEventListener(type,fn,options){listeners[type]={fn,options};},
+      scrollBy({top,behavior}){assert.equal(behavior,'instant','the smooth scroll-behavior on <html> cannot delay the page');scrolls.push(top);},
+      requestAnimationFrame(fn){frame=fn;return 1;},cancelAnimationFrame(){frame=null;}};
+    runInNewContext(source,{window,history:{},location:{hash:''},performance:{now:()=>now},sessionStorage:{getItem:()=>null},
+      document:{documentElement:{classList},head:{appendChild(){}},createElement:()=>({}),querySelector:()=>null}});
+    // Fingers are given as clientY values; each event is 16ms after the last.
+    const fire=(type,fingers=[],cancelable=true)=>{
+      now+=16;let stopped=false;
+      listeners[type].fn({touches:fingers.map(clientY=>({clientY})),timeStamp:now,cancelable,preventDefault(){stopped=true;}});
+      return stopped;
+    };
+    const coastToRest=()=>{let steps=0;while(frame&&steps<1000){const step=frame;frame=null;now+=16;step(now);steps++;}return steps;};
+    return {listeners,scrolls,fire,coastToRest,release:()=>classList.remove('splat-reveal-pending'),coasting:()=>Boolean(frame),wait:ms=>{now+=ms;}};
+  };
+  const total=values=>values.reduce((sum,v)=>sum+v,0);
+
+  let page=lockScript();
+  assert.equal(page.listeners.wheel.options.passive,false,'wheel is intercepted before the module loads');
+  assert.equal(page.listeners.touchmove.options.passive,false,'touch scrolling is intercepted on iOS');
+  assert(page.fire('wheel'),'wheel is blocked while the intro plays');
+  page.release();
+  assert(!page.fire('wheel'),'the very next wheel event after the release scrolls, with no pause needed');
+
+  page=lockScript();
+  page.fire('touchstart',[600]);
+  assert(page.fire('touchmove',[560]),'touch is blocked while the intro plays');
+  assert.deepEqual(page.scrolls,[],'and the page does not move');
+  page.release();
+  assert(page.fire('touchmove',[540]),'the swipe in progress is carried by the script');
+  page.fire('touchmove',[510]);page.fire('touchmove',[530]);
+  assert.deepEqual(page.scrolls,[20,30,-20],'it follows the finger in both directions from where it was at the release');
+  page.fire('touchmove',[500]);page.fire('touchmove',[470]);
+  page.scrolls.length=0;
+  page.fire('touchend');
+  assert(page.coastToRest()>20 && !page.coasting(),'lifting the finger coasts to a stop');
+  assert(page.scrolls.every(v=>v>0 && Number.isInteger(v)),'the coast keeps the direction, in whole pixels');
+  assert(total(page.scrolls.slice(-10))<total(page.scrolls.slice(0,10))/4,'and slows down');
+  // Last 100ms of the finger: 40px up over six 16ms moves, then 325ms decay.
+  assert(total(page.scrolls)>100,'the coast covers real distance');
+  page.fire('touchstart',[600]);
+  assert(!page.fire('touchmove',[560]),'the next swipe is native');
+
+  for(const interrupt of ['touchstart','wheel']) {
+    page=lockScript();page.fire('touchstart',[600]);page.release();
+    page.fire('touchmove',[560]);page.fire('touchmove',[520]);page.fire('touchend');
+    assert(page.coasting());
+    page.fire(interrupt,[300]);
+    assert(!page.coasting(),`a ${interrupt} stops the coast`);
+  }
+
+  page=lockScript();page.fire('touchstart',[600]);page.release();
+  page.fire('touchmove',[560]);page.fire('touchmove',[520]);page.wait(200);page.fire('touchend');
+  assert(!page.coasting(),'a finger that rested before lifting does not fling');
+
+  page=lockScript();page.fire('touchstart',[600]);page.release();
+  page.fire('touchmove',[560]);page.wait(120);page.fire('touchmove',[480]);page.fire('touchend');
+  assert(page.coasting(),'sparse moves on a busy device still coast');
+
+  page=lockScript();page.fire('touchstart',[600]);page.release();
+  assert(!page.fire('touchmove',[560,300]),'a second finger is left to the browser for pinch-zoom');
+  assert(!page.fire('touchmove',[540]),'and the hand-off stays off for that gesture');
+  assert.deepEqual(page.scrolls,[]);
+
+  page=lockScript();page.fire('touchstart',[600]);page.release();
+  page.fire('touchmove',[560],false);
+  assert.deepEqual(page.scrolls,[],'a move the browser is already scrolling is not scrolled twice');
 }
 assert(indexHtml.includes('history.scrollRestoration = "manual"'),'reloads of the home URL do not restore a mid-page scroll behind the loader');
 assert(script.includes('if (state === "ready" && isHeroScrollLocked())'),'the intro is pinned to the top when the scene becomes ready');

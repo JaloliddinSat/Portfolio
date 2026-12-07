@@ -144,11 +144,15 @@ Scrolling down during the intro plays it faster. The camera and reveal read one
 virtual clock (`createIntroClock` in `splat-camera-intro.mjs`), so the path,
 landing pose and reveal lead are unchanged, and the page itself stays locked.
 `HERO_INTRO_BOOST` sets the feel: milliseconds of animation per scrolled pixel
-(wheel and touch), the size of a line and arrow key, and `drainMs`, which eases
-each boost in so a wheel notch never jumps. Upward input does nothing. A wheel
-or touch gesture still going when the intro ends stays absorbed until it stops
-(180 ms without wheel events, or all fingers lifted); see the lock script in
-`index.html`.
+(wheel and touch), the size of a line and arrow key, `drainMs`, which eases
+each boost in so a wheel notch never jumps, and `maxPendingMs`, which stops one
+flick running far ahead. Upward input does nothing; End finishes the intro.
+
+A scroll still going when the intro ends carries straight on into the page (see
+the lock script in `index.html`). Wheel events scroll as soon as the lock is
+gone. A swipe whose moves were cancelled cannot start scrolling natively, so the
+script scrolls the page for that one gesture and coasts after the finger lifts;
+the next swipe is native.
 
 ### Private distance cutoff preview
 

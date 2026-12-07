@@ -130,25 +130,89 @@
           return root.classList.contains("splat-reveal-pending")
             && !root.classList.contains("splat-load-slow");
         };
-        // A gesture still going when the lock releases stays absorbed until it
-        // ends, so trackpad momentum or a moving finger cannot jump the page.
-        // Wheel events have no end event: a short gap ends the gesture.
-        var wheelLatchUntil = 0;
-        var touchLatched = false;
+        // A swipe that began under the lock cannot start scrolling natively once
+        // its first move was cancelled, so after the release this script moves
+        // the page for that one gesture, then coasts. Later gestures are native.
+        // "instant" overrides the smooth scroll-behavior on <html>.
+        var handoff = false;
+        var carrying = false;
+        var lastY = 0;
+        var samples = [];
+        var coastFrame = 0;
+        var scrollPage = function (distance) {
+          window.scrollBy({ top: distance, behavior: "instant" });
+        };
+        var stopCoast = function () {
+          window.cancelAnimationFrame(coastFrame);
+          coastFrame = 0;
+        };
+        // The last 100ms of the finger, and never fewer than two points, so a
+        // busy phone delivering sparse moves still has a velocity.
+        var addSample = function (time, y) {
+          samples.push({ t: time, y: y });
+          while (samples.length > 2 && time - samples[0].t > 100) samples.shift();
+        };
+        var coast = function (velocity) {
+          var previous = performance.now();
+          var owed = 0;
+          var step = function (time) {
+            var elapsed = Math.max(0, Math.min(64, time - previous));
+            previous = Math.max(previous, time);
+            // Scroll whole pixels and carry the rest: browsers round each step,
+            // which would lose the slow end of the coast.
+            owed += velocity * elapsed;
+            var whole = Math.trunc(owed);
+            if (whole) scrollPage(whole);
+            owed -= whole;
+            velocity *= Math.exp(-elapsed / 325);
+            coastFrame = Math.abs(velocity) < 0.02 ? 0 : window.requestAnimationFrame(step);
+          };
+          coastFrame = window.requestAnimationFrame(step);
+        };
+
         window.addEventListener("wheel", function (event) {
-          var now = performance.now();
-          if (!shouldLockScroll() && now >= wheelLatchUntil) return;
-          event.preventDefault();
-          wheelLatchUntil = now + 180;
+          stopCoast();
+          if (shouldLockScroll()) event.preventDefault();
         }, { passive: false });
-        window.addEventListener("touchstart", function () {
-          touchLatched = shouldLockScroll();
+        window.addEventListener("touchstart", function (event) {
+          stopCoast();
+          // A second finger is a pinch: leave it to the browser.
+          handoff = event.touches.length === 1 && shouldLockScroll();
+          carrying = false;
+          samples = [];
+          if (handoff) lastY = event.touches[0].clientY;
         }, { passive: true });
         window.addEventListener("touchmove", function (event) {
-          if (shouldLockScroll() || touchLatched) event.preventDefault();
+          var locked = shouldLockScroll();
+          if (locked) event.preventDefault();
+          if (event.touches.length !== 1) handoff = false;
+          if (!handoff) return;
+          var y = event.touches[0].clientY;
+          if (!locked) {
+            // Not cancelable means the browser is already scrolling this one.
+            if (!event.cancelable) {
+              handoff = false;
+              return;
+            }
+            event.preventDefault();
+            scrollPage(lastY - y);
+            carrying = true;
+          }
+          lastY = y;
+          addSample(event.timeStamp, y);
         }, { passive: false });
         var endTouch = function (event) {
-          if (event.touches.length === 0) touchLatched = false;
+          if (event.touches.length !== 0) return;
+          if (handoff && carrying) {
+            var first = samples[0];
+            var last = samples[samples.length - 1];
+            // A finger that rested before lifting does not fling.
+            if (first && event.timeStamp - last.t <= 100 && last.t - first.t >= 8) {
+              var velocity = Math.max(-5, Math.min(5, (first.y - last.y) / (last.t - first.t)));
+              if (Math.abs(velocity) >= 0.02) coast(velocity);
+            }
+          }
+          handoff = false;
         };
         window.addEventListener("touchend", endTouch, { passive: true });
         window.addEventListener("touchcancel", endTouch, { passive: true });
@@ -599,6 +663,6 @@
       </main>
     </div>
 
-    <script type="module" src="script.js?v=20261207-intro-boost"></script>
+    <script type="module" src="script.js?v=20261207-intro-handoff"></script>
   </body>
 </html>
