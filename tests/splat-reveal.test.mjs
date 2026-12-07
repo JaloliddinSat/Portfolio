@@ -108,8 +108,35 @@ assert(!/state === "ready"[^\n]*hero-intro-play/.test(script),'readiness alone n
 const indexHtml = await (await import('node:fs/promises')).readFile('index.html','utf8');
 assert(!/hero-intro-play[\s\S]{0,40}\}, 2000\)/.test(indexHtml),'the 2s inline cap is gone; the loader holds the copy until the reveal');
 assert(indexHtml.includes('root.classList.add("hero-intro-play");\n          }\n        }, 15000);'),'copy is released if the module never initialises');
-assert(indexHtml.includes('window.addEventListener("wheel", preventScroll, { passive: false })'),'wheel is intercepted before the module loads');
-assert(indexHtml.includes('window.addEventListener("touchmove", preventScroll, { passive: false })'),'touch scrolling is intercepted on iOS');
+// Run the inline lock script itself: it must intercept wheel and touch before the
+// module loads, and keep absorbing a gesture that outlives the lock.
+{
+  const source=[...indexHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).find(s=>s.includes('shouldLockScroll'));
+  const classes=new Set(),listeners={};
+  let now=1000;
+  const classList={add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c)};
+  const window={matchMedia:()=>({matches:false}),setTimeout(){},addEventListener(type,fn,options){listeners[type]={fn,options};}};
+  const {runInNewContext}=await import('node:vm');
+  runInNewContext(source,{window,history:{},location:{hash:''},performance:{now:()=>now},sessionStorage:{getItem:()=>null},
+    document:{documentElement:{classList},head:{appendChild(){}},createElement:()=>({}),querySelector:()=>null}});
+  const prevented=(type,touches=[])=>{let stopped=false;listeners[type].fn({touches,preventDefault(){stopped=true;}});return stopped;};
+  assert.equal(listeners.wheel.options.passive,false,'wheel is intercepted before the module loads');
+  assert.equal(listeners.touchmove.options.passive,false,'touch scrolling is intercepted on iOS');
+  assert(prevented('wheel'),'wheel is blocked while the intro plays');
+  prevented('touchstart',[{}]);
+  assert(prevented('touchmove',[{}]),'touch is blocked while the intro plays');
+  classList.remove('splat-reveal-pending');
+  assert(prevented('touchmove',[{}]),'a finger still down at the release does not start scrolling');
+  prevented('touchend',[{}]);
+  assert(prevented('touchmove',[{}]),'the latch holds until every finger lifts');
+  prevented('touchend');prevented('touchstart',[{}]);
+  assert(!prevented('touchmove',[{}]),'the next swipe scrolls');
+  for(let i=0;i<10;i++){now+=100;assert(prevented('wheel'),'continuing wheel momentum stays absorbed');}
+  now+=200;
+  assert(!prevented('wheel'),'after a pause the wheel scrolls again');
+  now+=16;
+  assert(!prevented('wheel'),'and keeps scrolling');
+}
 assert(indexHtml.includes('history.scrollRestoration = "manual"'),'reloads of the home URL do not restore a mid-page scroll behind the loader');
 assert(script.includes('if (state === "ready" && isHeroScrollLocked())'),'the intro is pinned to the top when the scene becomes ready');
 assert(script.includes('window.scrollTo(0, 0)'),'the intro starts at the top when there is no hash');

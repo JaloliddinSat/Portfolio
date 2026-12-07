@@ -5,6 +5,33 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 // A small starting velocity makes movement visible on the very first frames;
 // the quintic ramp still softens acceleration and comes to a gentle full stop.
 const smooth = t => .84 * (t * t * t * (t * (6 * t - 15) + 10)) + .16 * (1 - (1 - t) ** 3);
+// Scrolling down during the intro plays it faster. Input is measured in scroll
+// pixels, converted to milliseconds of animation, and fed in over drainMs.
+export const HERO_INTRO_BOOST = { wheelMsPerPx: 2.5, touchMsPerPx: 4, lineHeightPx: 16, arrowPx: 120, drainMs: 120, maxPendingMs: 10000 };
+// The clock both intro animations read. It is real time plus whatever boost has
+// drained so far, so it never jumps or runs backwards. Draining happens in
+// now(): call it once per frame and share the result.
+export function createIntroClock({ drainMs = HERO_INTRO_BOOST.drainMs, maxPendingMs = HERO_INTRO_BOOST.maxPendingMs } = {}) {
+  let lastReal = null;
+  let extra = 0;
+  let pending = 0;
+  return {
+    start(realNow) { lastReal = realNow; extra = 0; pending = 0; },
+    boost(ms) {
+      if (lastReal === null || !Number.isFinite(ms) || ms <= 0) return;
+      pending = Math.min(maxPendingMs, pending + ms);
+    },
+    now(realNow) {
+      if (lastReal === null) return realNow;
+      const dt = Math.max(0, realNow - lastReal);
+      const take = pending * (1 - Math.exp(-dt / drainMs));
+      pending -= take;
+      extra += take;
+      lastReal += dt;
+      return lastReal + extra;
+    },
+  };
+}
 export function createHeroCameraIntro({ bodyOrigin, position, scale, finalPose, durationMs = HERO_CAMERA_INTRO.durationMs, enabled = true }) {
   durationMs = Number.isFinite(durationMs) ? Math.max(1000, Math.min(10000, durationMs)) : HERO_CAMERA_INTRO.durationMs;
   const body = bodyOrigin.map((v, i) => v * scale + position[i]);

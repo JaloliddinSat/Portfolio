@@ -130,11 +130,28 @@
           return root.classList.contains("splat-reveal-pending")
             && !root.classList.contains("splat-load-slow");
         };
-        var preventScroll = function (event) {
-          if (shouldLockScroll()) event.preventDefault();
+        // A gesture still going when the lock releases stays absorbed until it
+        // ends, so trackpad momentum or a moving finger cannot jump the page.
+        // Wheel events have no end event: a short gap ends the gesture.
+        var wheelLatchUntil = 0;
+        var touchLatched = false;
+        window.addEventListener("wheel", function (event) {
+          var now = performance.now();
+          if (!shouldLockScroll() && now >= wheelLatchUntil) return;
+          event.preventDefault();
+          wheelLatchUntil = now + 180;
+        }, { passive: false });
+        window.addEventListener("touchstart", function () {
+          touchLatched = shouldLockScroll();
+        }, { passive: true });
+        window.addEventListener("touchmove", function (event) {
+          if (shouldLockScroll() || touchLatched) event.preventDefault();
+        }, { passive: false });
+        var endTouch = function (event) {
+          if (event.touches.length === 0) touchLatched = false;
         };
-        window.addEventListener("wheel", preventScroll, { passive: false });
-        window.addEventListener("touchmove", preventScroll, { passive: false });
+        window.addEventListener("touchend", endTouch, { passive: true });
+        window.addEventListener("touchcancel", endTouch, { passive: true });
         window.addEventListener("keydown", function (event) {
           if (!shouldLockScroll() || !scrollKeys[event.key]) return;
           if (event.target && event.target.closest && event.target.closest("input, textarea, select, [contenteditable]")) return;
@@ -582,6 +599,6 @@
       </main>
     </div>
 
-    <script type="module" src="script.js?v=20261206-pointer"></script>
+    <script type="module" src="script.js?v=20261207-intro-boost"></script>
   </body>
 </html>

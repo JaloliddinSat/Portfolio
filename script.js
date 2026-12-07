@@ -673,9 +673,57 @@ const restoreHeroScroll = () => {
   window.scrollTo(0, 0);
 };
 
+// Set while the scroll-to-speed-up listeners are attached.
+let heroIntroBoostAbort = null;
+
+// The page stays locked during the intro (index.html), so downward scroll input
+// only winds the intro clock forward. Upward input does nothing.
+const installHeroIntroBoost = ({ config, clock, isPlaying, requestFrame }) => {
+  heroIntroBoostAbort = new AbortController();
+  const options = { passive: true, signal: heroIntroBoostAbort.signal };
+  const boost = (ms) => {
+    if (!(ms > 0) || !isPlaying()) return;
+    clock.boost(ms);
+    requestFrame();
+  };
+  let lastTouchY = null;
+  const singleTouchY = (event) =>
+    event.touches.length === 1 ? event.touches[0].clientY : null;
+
+  window.addEventListener("wheel", (event) => {
+    if (event.ctrlKey) return; // pinch-zoom
+    const unit = [1, config.lineHeightPx, window.innerHeight][event.deltaMode] ?? 1;
+    boost(event.deltaY * unit * config.wheelMsPerPx);
+  }, options);
+
+  window.addEventListener("touchstart", (event) => {
+    lastTouchY = singleTouchY(event);
+  }, options);
+
+  window.addEventListener("touchmove", (event) => {
+    const y = singleTouchY(event);
+    // A finger moving up scrolls the page down.
+    if (y !== null && lastTouchY !== null) boost((lastTouchY - y) * config.touchMsPerPx);
+    lastTouchY = y;
+  }, options);
+
+  window.addEventListener("keydown", (event) => {
+    if (event.target?.closest?.("input, textarea, select, [contenteditable]")) return;
+    if (event.key === "ArrowDown") {
+      boost(config.arrowPx * config.wheelMsPerPx);
+    } else if (event.key === "PageDown" || (event.key === " " && !event.shiftKey)) {
+      boost(window.innerHeight * 0.8 * config.wheelMsPerPx);
+    } else if (event.key === "End") {
+      boost(config.maxPendingMs);
+    }
+  }, options);
+};
+
 // splat-reveal-pending is cleared only once the colour reveal and the camera
 // descent have both finished, so dropping it is what releases the scroll lock.
 const releaseHeroIntroLock = () => {
+  heroIntroBoostAbort?.abort();
+  heroIntroBoostAbort = null;
   const root = document.documentElement;
   if (!root.classList.contains("splat-reveal-pending")) return;
   root.classList.remove("splat-reveal-pending");
@@ -1779,11 +1827,11 @@ const initSplat = async () => {
     console.log("[SPLAT] Loading from:", splatUrl);
 
     recordSplatLoadDebug("module-import-start");
-    const [GaussianSplats3D, { installSplatColorGrade }, { HERO_REVEAL, installHeroReveal, prepareHeroReveal }, { HERO_CAMERA_INTRO, createHeroCameraIntro }, { defaultCutoff, installDistanceCutoff }, { defaultFog, installDistanceFog }, { defaultCameraClip, installCameraClip }, { createAdaptiveResolution }] = await Promise.all([
+    const [GaussianSplats3D, { installSplatColorGrade }, { HERO_REVEAL, installHeroReveal, prepareHeroReveal }, { HERO_CAMERA_INTRO, HERO_INTRO_BOOST, createHeroCameraIntro, createIntroClock }, { defaultCutoff, installDistanceCutoff }, { defaultFog, installDistanceFog }, { defaultCameraClip, installCameraClip }, { createAdaptiveResolution }] = await Promise.all([
       import(SPLAT_RENDERER_URL),
       import('./splat-color-renderer.mjs?v=1'),
       import('./splat-reveal.mjs?v=12'),
-      import('./splat-camera-intro.mjs?v=4'),
+      import('./splat-camera-intro.mjs?v=5'),
       import('./splat-cutoff-core.mjs?v=2'),
       import('./splat-fog-core.mjs?v=4'),
       import('./splat-camera-clip-core.mjs?v=2'),
@@ -2052,6 +2100,9 @@ const initSplat = async () => {
     let viewerRunning = true;
 
     const introStartedAt = performance.now();
+    // Both animations read this clock, so a scroll speed-up keeps them in step.
+    const heroIntroClock = createIntroClock();
+    heroIntroClock.start(introStartedAt);
     heroCameraIntro.start(introStartedAt);
     heroReveal.start(introStartedAt + (reducedRevealMotion ? 0 : HERO_CAMERA_INTRO.revealLeadMs));
     setStatus("ready");
@@ -2381,12 +2432,15 @@ const initSplat = async () => {
     };
 
     const renderSplatFrame = ({ smoothed, delta, force, requestNextFrame }) => {
+      // Read once per frame: each read drains part of any pending boost.
+      const introNow = heroIntroClock.now(performance.now());
+
       if (document.hidden || !splatInView) {
         return;
       }
 
       const pointerMoved = updatePointerParallax(delta, requestNextFrame);
-      const revealChanged = heroReveal.update(performance.now(), smoothed);
+      const revealChanged = heroReveal.update(introNow, smoothed);
       const introCameraChanged = heroCameraIntro.active;
       if (heroReveal.active) requestNextFrame();
 
@@ -2412,7 +2466,7 @@ const initSplat = async () => {
         SPLAT_CONFIG.cameraEnd,
         SPLAT_CONFIG.lookAtTiming ?? 1,
       );
-      const introPose = heroCameraIntro.update(performance.now(), scrollPose, smoothed);
+      const introPose = heroCameraIntro.update(introNow, scrollPose, smoothed);
       if (heroCameraIntro.active) requestNextFrame();
       else if (!heroReveal.active) releaseHeroIntroLock();
       const { position, lookAt } = applyPointerParallax(
@@ -2488,6 +2542,16 @@ const initSplat = async () => {
       // Priority 100 keeps the render after every style write of the frame.
       heroFrameDriver.subscribe(renderSplatFrame, 100);
       heroFrameDriver.onIdle(() => stopViewerAfterIdle());
+
+      // A slow load has already unlocked the page, so scrolling scrolls there.
+      if (!reducedRevealMotion && isHeroScrollLocked()) {
+        installHeroIntroBoost({
+          config: HERO_INTRO_BOOST,
+          clock: heroIntroClock,
+          isPlaying: () => heroCameraIntro.active || heroReveal.active,
+          requestFrame: () => heroFrameDriver.request(),
+        });
+      }
 
       const samplePerf = createSplatPerfProbe(viewer);
 

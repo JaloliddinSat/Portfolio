@@ -140,6 +140,16 @@ stored independently of animation controls and injected into every portfolio pag
 The poster remains hidden after both the reveal and camera movement finish.
 Higher angles can expose stretched or sparse peripheral geometry in this capture.
 
+Scrolling down during the intro plays it faster. The camera and reveal read one
+virtual clock (`createIntroClock` in `splat-camera-intro.mjs`), so the path,
+landing pose and reveal lead are unchanged, and the page itself stays locked.
+`HERO_INTRO_BOOST` sets the feel: milliseconds of animation per scrolled pixel
+(wheel and touch), the size of a line and arrow key, and `drainMs`, which eases
+each boost in so a wheel notch never jumps. Upward input does nothing. A wheel
+or touch gesture still going when the intro ends stays absorbed until it stops
+(180 ms without wheel events, or all fingers lifted); see the lock script in
+`index.html`.
+
 ### Private distance cutoff preview
 
 Choose **Tune splat distance cutoff** in admin to open `/?debugSplatCutoff`.

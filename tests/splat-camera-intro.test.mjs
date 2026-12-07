@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHeroCameraIntro, HERO_CAMERA_INTRO } from '../splat-camera-intro.mjs';
+import { createHeroCameraIntro, createIntroClock, HERO_CAMERA_INTRO, HERO_INTRO_BOOST } from '../splat-camera-intro.mjs';
 const finalPose={position:[-1.66,.3,-1.91],lookAt:[-1.82,.58,-1.27]};
 const options={bodyOrigin:[-.24,-.06,-.05],position:[-1.65,.87,-.71],scale:.75,finalPose};
 for(const scale of [.75,.75*.73]) {
@@ -58,6 +58,50 @@ for(const durationMs of [1000,6400,10000]) {
 }
 console.log('PASS: visible initial motion and configurable A-to-B duration');
 
+{
+  const plain=createIntroClock();
+  assert.equal(plain.now(50),50,'real time before start');
+  plain.boost(500);
+  plain.start(1000.1);
+  for(const real of [1000.1,1016.8,1033.5,1500.3,9000.7]) assert.equal(plain.now(real),real,'no boost means exactly real time; a boost before start is ignored');
+  for(const bad of [-100,0,NaN,Infinity,undefined]) plain.boost(bad);
+  assert.equal(plain.now(9100),9100,'negative and non-finite boosts are ignored');
+
+  const clock=createIntroClock();clock.start(0);clock.boost(1000);
+  let previous=0,pending=1000,real=0;
+  for(let frame=1;frame<=200;frame++) {
+    real=frame*16;
+    const now=clock.now(real);
+    const added=now-previous-16;
+    assert(now>previous,'virtual time only moves forward');
+    assert(now>real,'a boost puts virtual time ahead of real time');
+    assert(added<=pending*.15+1e-9,'one frame takes only a small share of the pending boost');
+    pending-=added;previous=now;
+  }
+  assert(Math.abs(previous-real-1000)<1,'the whole boost arrives');
+  assert(clock.now(real-100)>=previous,'a stale reading cannot rewind the clock');
+
+  const capped=createIntroClock();capped.start(0);capped.boost(1e9);capped.boost(1e9);
+  assert(Math.abs(capped.now(5000)-5000-HERO_INTRO_BOOST.maxPendingMs)<1,'pending boost is capped');
+
+  const intro=createHeroCameraIntro(options),boosted=createIntroClock();
+  boosted.start(0);intro.start(0);
+  let position=intro.initialPose.position,landed,landedAt=0;
+  for(let frame=1;intro.active;frame++) {
+    if(frame%3===0) boosted.boost(100*HERO_INTRO_BOOST.wheelMsPerPx);
+    landedAt=frame*16;
+    landed=intro.update(boosted.now(landedAt));
+    for(let axis=0;axis<3;axis++) {
+      const direction=Math.sign(finalPose.position[axis]-intro.initialPose.position[axis]);
+      assert((landed.position[axis]-position[axis])*direction>=-1e-12,'boosted camera never reverses on any axis');
+    }
+    position=landed.position;
+  }
+  assert.deepEqual(landed,finalPose,'a boosted intro lands exactly on the original camera');
+  assert(landedAt<HERO_CAMERA_INTRO.durationMs/2,'steady scrolling lands much sooner');
+}
+console.log('PASS: intro clock matches real time, eases boosts in, and keeps the exact path and landing');
+
 // Exercise the actual frame callback on either side of intro completion. Both
 // must apply cursor parallax to the current pose, with no change in offset.
 const vm=await import('node:vm');
@@ -68,7 +112,7 @@ let calls=0,rendered=[],motion=0;
 const pose={position:[1,2,3],lookAt:[4,5,6]};
 const context={performance:{now:()=>0},document:{hidden:false,documentElement:{classList:{remove(){}}}},splatInView:true,
  noteHeroMotion:()=>motion++,applyPendingPixelRatio:()=>false,manualRendering:false,
- updatePointerParallax:()=>false,heroReveal:{update:()=>false,active:false},
+ updatePointerParallax:()=>false,heroReveal:{update:()=>false,active:false},heroIntroClock:createIntroClock(),
  heroCameraIntro:{active:true,update:()=>pose},lastRenderedProgress:null,
  easeScrollProgress:x=>x,computeScrollPosition:()=>pose,SPLAT_CONFIG:{cameraStart:pose,cameraEnd:pose},heroCameraStart:pose,refreshHeroCameraStart(){},
  applyPointerParallax:(position,lookAt)=>{calls++;return {position:position.map(v=>v+.05),lookAt};},
