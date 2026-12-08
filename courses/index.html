@@ -21,8 +21,8 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/courses/courses.css?v=2" />
-    <script type="module" src="/courses/courses.js?v=2"></script>
+    <link rel="stylesheet" href="/courses/courses.css?v=3" />
+    <script type="module" src="/courses/courses.js?v=3"></script>
   </head>
   <body>
     <main class="auth-shell" id="auth-shell">
@@ -122,6 +122,20 @@
           <button class="primary-button" type="submit">Save</button>
         </footer>
       </form>
+    </dialog>
+
+    <dialog class="sheet grades-sheet" id="grades-dialog" aria-labelledby="grades-title">
+      <div class="sheet-body">
+        <header class="sheet-header">
+          <div>
+            <h2 id="grades-title">Grades</h2>
+            <p class="sheet-sub">Enter a percentage for each course. Averages update as you type.</p>
+          </div>
+          <button class="icon-button" type="button" data-close aria-label="Close">×</button>
+        </header>
+        <div class="grades-summary" id="grades-summary"></div>
+        <div class="grades-list" id="grades-list"></div>
+      </div>
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite" hidden>

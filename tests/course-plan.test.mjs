@@ -6,7 +6,7 @@ const engine = await import(pathToFileURL(root + '/courses/plan-engine.mjs'));
 const { validateCoursePlan, COURSE_PLAN_KEY } = await import(pathToFileURL(root + '/functions/_lib/course-plan.js'));
 const { onRequest: admin } = await import(pathToFileURL(root + '/functions/api/admin/[[path]].js'));
 
-const { normalizeCode, termState, nextTerm, evaluatePlan, prereqGaps } = engine;
+const { normalizeCode, termState, nextTerm, evaluatePlan, prereqGaps, computeAverages } = engine;
 
 // Codes
 assert.equal(normalizeCode('math135'), 'MATH 135');
@@ -75,6 +75,18 @@ assert.equal(item(result.coop, 'work-terms').status, 'missing');
 // Prerequisite hints flag STAT 330 placed alongside MATH 237
 const stat330 = result.entries.find((entry) => entry.code === 'STAT 330');
 assert.deepEqual(prereqGaps(result.entries).get(stat330.id), ['MATH 237']);
+
+// Averages: PSYCH 101 (40) counts toward CAV but not MAV; ungraded courses are skipped
+const graded = JSON.parse(JSON.stringify(plan));
+graded.terms[0].courses[0].grade = 90; // MATH 135
+graded.terms[0].courses[2].grade = 80; // CS 135
+graded.terms[1].courses[2].grade = 70; // CS 136
+const averages = computeAverages(evaluatePlan(graded, dec).entries);
+assert.equal(averages.cav.n, 4);
+assert.equal(averages.cav.avg, (90 + 80 + 70 + 40) / 4);
+assert.equal(averages.mav.avg, 80);
+assert.deepEqual(averages.subjects.map((item) => [item.subject, item.avg]), [['CS', 75], ['MATH', 90], ['PSYCH', 40]]);
+assert.equal(computeAverages(result.entries).cav.n, 1, 'only the failed PSYCH grade in the base plan');
 
 // Validation
 assert.deepEqual(validateCoursePlan(plan).terms.length, plan.terms.length);

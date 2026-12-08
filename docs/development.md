@@ -117,6 +117,11 @@ empty Sequence 3 (Fall 2025). Export and Import move the plan as JSON.
   each other, PD courses and grades under 50% carry no units, and anything that
   isn't a course code is a placeholder (a "non-math" one counts as non-math units).
 - The allocation is greedy, so it is a planning aid, not an official audit.
+- Averages (`computeAverages`): CAV over every graded course, MAV over math
+  subjects, and one per subject (CSAV, STATAV…), each course weighted equally.
+  PD courses and placeholders are left out; failed grades count. The top of the
+  page shows CAV, MAV, math subjects and other subjects with two or more grades;
+  the Grades panel shows them all.
 
 Tests: `node tests/course-plan.test.mjs`.
 

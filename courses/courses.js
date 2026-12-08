@@ -1,6 +1,6 @@
-import { COURSE_TITLES, DEFAULT_MAJORS, MAJORS } from "./programs.mjs";
+import { COURSE_TITLES, DEFAULT_MAJORS, MAJORS, MATH_SUBJECTS } from "./programs.mjs";
 import {
-  SEASONS, currentTermKey, evaluatePlan, nextTerm, normalizeCode, parseCode, plannedCodes, prereqGaps, sortTerms, termKey, termState,
+  SEASONS, computeAverages, currentTermKey, evaluatePlan, nextTerm, normalizeCode, parseCode, plannedCodes, prereqGaps, sortTerms, termKey, termState,
 } from "./plan-engine.mjs";
 
 const $ = (selector) => document.querySelector(selector);
@@ -16,6 +16,7 @@ const undoButton = $("#undo-button");
 const toast = $("#toast");
 const addDialog = $("#add-dialog");
 const courseDialog = $("#course-dialog");
+const gradesDialog = $("#grades-dialog");
 
 const STATUS_LABEL = { met: "Completed", progress: "In progress", planned: "Planned", missing: "Missing", info: "Note" };
 const TYPE_LABEL = { study: "Study", work: "Work", off: "Off" };
@@ -406,12 +407,93 @@ const renderOverview = () => {
 
   overview.replaceChildren(
     h("div", { class: "overview-head" },
-      h("span", { class: "overview-label" }, "Majors"),
-      majorsControl,
+      h("div", { class: "majors-group" },
+        h("span", { class: "overview-label" }, "Majors"),
+        majorsControl,
+      ),
+      renderAverages(),
     ),
     h("div", { class: "stat-row" }, unitsCard, programCards),
     strip,
   );
+};
+
+const formatAverage = (value) => (value ? value.avg.toFixed(1) : "—");
+
+const averageChips = (averages, { compact = false, all = true } = {}) => {
+  // Up top: math subjects, and other subjects once they have two grades.
+  const subjects = all ? averages.subjects : averages.subjects.filter((item) => MATH_SUBJECTS.includes(item.subject) || item.n >= 2);
+  const chips = [
+    { label: "CAV", value: averages.cav, title: "Cumulative average: every graded course" },
+    { label: "MAV", value: averages.mav, title: "Math average: ACTSC, AMATH, CO, CS, MATBUS, MATH, PMATH and STAT courses" },
+    ...subjects.map((item) => ({ label: `${item.subject}AV`, value: item, title: `${item.subject} average` })),
+  ];
+  return chips.map(({ label, value, title }) => h("span", {
+    class: `avg-chip${value && value.avg < 60 ? " is-low" : ""}`, title: value ? `${title} · ${value.n} course${value.n === 1 ? "" : "s"}` : title,
+  },
+  h("span", { class: "avg-label" }, label),
+  h("span", { class: "avg-value" }, formatAverage(value)),
+  compact || !value ? null : h("span", { class: "avg-count" }, `${value.n}`)));
+};
+
+const renderAverages = () => {
+  const averages = computeAverages(result.entries);
+  if (!averages.cav) {
+    return h("div", { class: "averages is-empty" },
+      h("button", { type: "button", class: "grades-button", onclick: openGrades }, "+ Enter grades to see your CAV and MAV"));
+  }
+  return h("div", { class: "averages" },
+    h("div", { class: "avg-chips", role: "list", "aria-label": "Averages" }, averageChips(averages, { all: false })),
+    h("button", { type: "button", class: "grades-button", onclick: openGrades }, "Edit grades"));
+};
+
+/* ---------- grades panel ---------- */
+
+const renderGradesSummary = () => {
+  const averages = computeAverages(evaluatePlan(plan).entries);
+  $("#grades-summary").replaceChildren(...(averages.cav
+    ? averageChips(averages)
+    : [h("span", { class: "empty-note" }, "No grades yet.")]));
+};
+
+const openGrades = () => {
+  const nowKey = currentTermKey();
+  const terms = plan.terms.filter((term) => termKey(term) <= nowKey && term.courses.length);
+  const later = plan.terms.filter((term) => termKey(term) > nowKey && term.courses.length);
+  const section = (term) => h("section", { class: "grades-term" },
+    h("p", { class: "section-label" }, termTitle(term), h("span", { class: "grades-when" }, `${termName(term)} · ${STATE_LABEL[termState(term)]}`)),
+    h("ul", { class: "grades-rows" }, term.courses.map((course) => {
+      const code = normalizeCode(course.code);
+      const counted = code && !code.startsWith("PD ");
+      return h("li", { class: "grade-row" },
+        h("span", { class: "result-code" }, code || course.code),
+        h("span", { class: "grade-title" }, counted ? titleFor(code) || "Course" : code ? "Not counted in averages" : "Placeholder"),
+        counted ? h("input", {
+          type: "number", min: "0", max: "100", step: "1", inputmode: "numeric", placeholder: "—",
+          value: Number.isFinite(course.grade) ? course.grade : "", "aria-label": `Grade for ${code}`,
+          onchange: (event) => {
+            const text = event.target.value.trim();
+            const grade = text === "" ? null : Math.max(0, Math.min(100, Math.round(Number(text))));
+            event.target.value = grade ?? "";
+            commit(() => { const found = findCourse(course.id); if (found) found.course.grade = Number.isFinite(grade) ? grade : null; });
+            renderGradesSummary();
+          },
+          onkeydown: (event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            const inputs = [...gradesDialog.querySelectorAll(".grade-row input")];
+            inputs[inputs.indexOf(event.target) + 1]?.focus();
+          },
+        }) : h("span", { class: "grade-none" }, "—"));
+    })));
+  $("#grades-list").replaceChildren(
+    ...(terms.length ? terms.map(section) : [h("p", { class: "empty-note" }, "No finished or current terms have courses yet.")]),
+    later.length ? h("details", { class: "grades-later" },
+      h("summary", {}, `Upcoming terms (${later.length})`), later.map(section)) : null,
+  );
+  renderGradesSummary();
+  gradesDialog.showModal();
+  gradesDialog.querySelector(".grade-row input")?.focus();
 };
 
 const revealProgram = (id) => {
@@ -998,6 +1080,8 @@ $("#more-slot").replaceChildren(menuButton({
   checks: false,
   value: null,
   options: [
+    { value: "grades", label: "Enter grades" },
+    { separator: true },
     { value: "export", label: "Export plan", hint: "Download as JSON" },
     { value: "import", label: "Import plan", hint: "Replace from a JSON file" },
     { separator: true },
@@ -1005,7 +1089,8 @@ $("#more-slot").replaceChildren(menuButton({
     { value: "signout", label: "Sign out" },
   ],
   onSelect: (value) => {
-    if (value === "export") exportPlan();
+    if (value === "grades") openGrades();
+    else if (value === "export") exportPlan();
     else if (value === "import") $("#import-input").click();
     else if (value === "admin") location.href = "/admin/";
     else if (value === "signout") signOut();
@@ -1014,7 +1099,7 @@ $("#more-slot").replaceChildren(menuButton({
 
 undoButton.addEventListener("click", undo);
 document.addEventListener("keydown", (event) => {
-  if (app.hidden || addDialog.open || courseDialog.open || openMenu) return;
+  if (app.hidden || addDialog.open || courseDialog.open || gradesDialog.open || openMenu) return;
   const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
   if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "z" && !typing) {
     event.preventDefault();
@@ -1037,7 +1122,7 @@ $("#import-input").addEventListener("change", async (event) => {
   }
 });
 
-for (const dialog of [addDialog, courseDialog]) {
+for (const dialog of [addDialog, courseDialog, gradesDialog]) {
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog || event.target.closest("[data-close]")) dialog.close();
   });

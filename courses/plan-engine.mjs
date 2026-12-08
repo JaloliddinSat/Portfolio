@@ -332,3 +332,22 @@ export const prereqGaps = (entries) => {
 };
 
 export const unitsFor = (entries) => entries.filter((entry) => !entry.isPD).length * COURSE_UNITS;
+
+/**
+ * Averages from entered grades: CAV (every graded course), MAV (math courses)
+ * and one per subject (CSAV, STATAV…). Each course weighs the same (0.5 units);
+ * failed grades count, PD courses and placeholders don't.
+ */
+export const computeAverages = (entries) => {
+  const graded = entries.filter((entry) => entry.code && !entry.isPD && entry.grade !== null);
+  const mean = (list) => (list.length ? { avg: list.reduce((sum, entry) => sum + entry.grade, 0) / list.length, n: list.length } : null);
+  const bySubject = new Map();
+  for (const entry of graded) {
+    if (!bySubject.has(entry.subject)) bySubject.set(entry.subject, []);
+    bySubject.get(entry.subject).push(entry);
+  }
+  const subjects = [...bySubject.entries()]
+    .map(([subject, list]) => ({ subject, ...mean(list) }))
+    .sort((a, b) => b.n - a.n || a.subject.localeCompare(b.subject));
+  return { cav: mean(graded), mav: mean(graded.filter((entry) => entry.isMath)), subjects };
+};
