@@ -8,3 +8,7 @@ GaussianSplats3D/
 .DS_Store
 .claude/
 .cursor/
+
+# Private course plan source
+Complete Waterloo Pathway.pdf
+.dev.vars

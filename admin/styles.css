@@ -440,3 +440,14 @@ input:focus {
 .ascii-settings-form h3 + .debug-portfolio-note { margin-bottom: 18px; }
 .ascii-settings-form .feature-switch { margin: 18px 0; }
 .ascii-settings-form .feature-switch small { color: var(--muted); font-size: 0.75rem; font-weight: 400; line-height: 1.5; }
+
+.admin-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-toolbar-actions a.quiet-button {
+  display: inline-flex;
+  align-items: center;
+}

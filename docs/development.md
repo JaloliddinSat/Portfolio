@@ -98,6 +98,31 @@ speed fades smoothly from 80 to 260 ms of stillness, allowing deliberate placeme
 Scrolling never contributes velocity. Cancellation releases without a fling.
 The private debugger shows the last release velocity and sample count.
 
+## Course planner
+
+`/courses/` is a private degree planner behind the same admin sign-in. The page
+itself holds no personal data: the plan is saved to `courses/plan.json` in the
+`RESUMES` R2 bucket through `GET`/`POST /api/admin/courses`, which needs a valid
+admin session and a same-origin request, and validates the shape
+(`functions/_lib/course-plan.js`). With nothing saved, the page starts from an
+empty Sequence 3 (Fall 2025). Export and Import move the plan as JSON.
+
+- `courses/programs.mjs` holds the public requirement data: the BMath degree,
+  co-op, and the Computational Mathematics, Statistics, C&O and Applied Math
+  (Scientific Computing) majors, plus course titles and rough prerequisite hints.
+- `courses/plan-engine.mjs` checks a plan against them. A term's courses are
+  done, in progress or planned from today's date (Fall is Sep–Dec, Winter
+  Jan–Apr, Spring May–Aug). Inside one program a course counts toward one
+  requirement; different majors may share a course. Cross-listed codes count as
+  each other, PD courses and grades under 50% carry no units, and anything that
+  isn't a course code is a placeholder (a "non-math" one counts as non-math units).
+- The allocation is greedy, so it is a planning aid, not an official audit.
+
+Tests: `node tests/course-plan.test.mjs`.
+
+For local testing, `npx wrangler pages dev . --r2 RESUMES --port 8788` with a
+gitignored `.dev.vars` holding test `ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET`.
+
 ## Private performance debugging
 
 ### Hero scene reveal

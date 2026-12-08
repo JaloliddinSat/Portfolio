@@ -1,4 +1,5 @@
 import { readSiteSettings, SITE_SETTINGS_KEY, validateSiteSettingsPatch } from '../../_lib/site-settings.js';
+import { COURSE_PLAN_KEY, MAX_COURSE_PLAN_BYTES, validateCoursePlan } from '../../_lib/course-plan.js';
 
 import { ADMIN_EMAIL, SESSION_TTL_SECONDS, constantTimeEqual, digest, makeSession, isAuthenticated } from '../../_lib/admin-auth.js';
 
@@ -90,6 +91,32 @@ export async function onRequest(context) {
       return json(settings);
     } catch {
       return json({ error: "Site settings could not be saved or loaded. Please try again." }, 503);
+    }
+  }
+
+  if (route === "courses" && (request.method === "GET" || request.method === "POST")) {
+    if (!env.RESUMES) return json({ error: "Course plan storage is unavailable." }, 503);
+    try {
+      if (request.method === "GET") {
+        const object = await env.RESUMES.get(COURSE_PLAN_KEY);
+        if (!object) return json({ plan: null, updatedAt: null });
+        return json({ plan: await object.json(), updatedAt: object.uploaded?.toISOString?.() ?? null });
+      }
+      const raw = await request.text();
+      if (raw.length > MAX_COURSE_PLAN_BYTES) return json({ error: "The plan is too large to save." }, 413);
+      let plan;
+      try {
+        plan = validateCoursePlan(JSON.parse(raw));
+      } catch (error) {
+        return json({ error: error instanceof SyntaxError ? "Invalid plan request." : error.message }, 400);
+      }
+      const updatedAt = new Date().toISOString();
+      await env.RESUMES.put(COURSE_PLAN_KEY, JSON.stringify(plan), {
+        httpMetadata: { contentType: "application/json", cacheControl: "no-store" },
+      });
+      return json({ ok: true, updatedAt });
+    } catch {
+      return json({ error: "The course plan could not be saved or loaded. Please try again." }, 503);
     }
   }
 

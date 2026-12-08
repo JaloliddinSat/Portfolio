@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Course plan | Jalol Satimov</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=2" />
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=2" />
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=2" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      try {
+        if (localStorage.getItem("site-theme") === "light") {
+          document.documentElement.dataset.theme = "light";
+        }
+      } catch (_) {}
+    </script>
+    <link rel="stylesheet" href="/courses/courses.css?v=1" />
+    <script type="module" src="/courses/courses.js?v=1"></script>
+  </head>
+  <body>
+    <main class="auth-shell" id="auth-shell">
+      <section class="auth-card" id="loading-view" aria-live="polite">
+        <a class="home-link" href="/">← Back to portfolio</a>
+        <span class="eyebrow">Private access</span>
+        <h1>Checking your session</h1>
+        <p class="lede">One moment.</p>
+      </section>
+
+      <section class="auth-card" id="login-view" hidden>
+        <a class="home-link" href="/">← Back to portfolio</a>
+        <span class="eyebrow">Course plan</span>
+        <h1>Sign in.</h1>
+        <p class="lede">Your degree plan and requirement checklist are private.</p>
+        <form id="login-form">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" value="jsatimov@uwaterloo.ca" autocomplete="username" required />
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required />
+          <button class="primary-button" type="submit">Sign in</button>
+          <p class="form-status" id="login-status" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+    </main>
+
+    <div class="app" id="app" hidden>
+      <header class="toolbar">
+        <a class="home-link" href="/">← Portfolio</a>
+        <div class="toolbar-actions">
+          <span class="save-status" id="save-status" role="status" aria-live="polite"></span>
+          <button class="quiet-button" id="undo-button" type="button" disabled title="Undo (⌘Z)">Undo</button>
+          <button class="quiet-button" id="export-button" type="button">Export</button>
+          <label class="quiet-button file-button">
+            Import
+            <input id="import-input" type="file" accept="application/json,.json" />
+          </label>
+          <a class="quiet-button" href="/admin/">Admin</a>
+          <button class="quiet-button" id="logout-button" type="button">Sign out</button>
+        </div>
+      </header>
+
+      <section class="overview" aria-labelledby="page-title">
+        <div class="overview-heading">
+          <div>
+            <span class="eyebrow">Honours Mathematics · Co-op</span>
+            <h1 id="page-title">Course plan</h1>
+          </div>
+          <div class="units-meter" id="units-meter"></div>
+        </div>
+
+        <div class="major-picker" role="group" aria-labelledby="majors-label">
+          <span class="picker-label" id="majors-label">Majors</span>
+          <div class="major-chips" id="major-chips"></div>
+        </div>
+
+        <div class="legend" aria-label="Legend">
+          <span data-status="met">Completed</span>
+          <span data-status="progress">In progress</span>
+          <span data-status="planned">Planned</span>
+          <span data-status="missing">Missing</span>
+        </div>
+      </section>
+
+      <nav class="view-tabs" aria-label="Sections">
+        <button type="button" data-view="plan" aria-pressed="true">Plan</button>
+        <button type="button" data-view="requirements" aria-pressed="false">Requirements</button>
+      </nav>
+
+      <div class="layout" data-view="plan">
+        <section class="timeline" id="timeline" aria-label="Terms"></section>
+        <aside class="checklist" id="checklist" aria-label="Requirement checklist"></aside>
+      </div>
+    </div>
+
+    <dialog class="sheet" id="add-dialog" aria-labelledby="add-title">
+      <form method="dialog" class="sheet-body" id="add-form">
+        <header class="sheet-header">
+          <h2 id="add-title">Add a course</h2>
+          <button class="icon-button" type="button" data-close aria-label="Close">×</button>
+        </header>
+        <div class="add-row">
+          <label class="field">
+            <span>Course</span>
+            <input id="add-code" list="course-options" autocomplete="off" placeholder="e.g. STAT 340 or Non-math elective" required />
+          </label>
+          <label class="field">
+            <span>Term</span>
+            <select id="add-term"></select>
+          </label>
+          <button class="primary-button" type="submit" value="add">Add</button>
+        </div>
+        <p class="field-hint" id="add-hint"></p>
+        <div class="suggestions" id="add-suggestions"></div>
+      </form>
+    </dialog>
+
+    <dialog class="sheet" id="course-dialog" aria-labelledby="course-title">
+      <form method="dialog" class="sheet-body" id="course-form">
+        <header class="sheet-header">
+          <div>
+            <h2 id="course-title"></h2>
+            <p class="sheet-sub" id="course-sub"></p>
+          </div>
+          <button class="icon-button" type="button" data-close aria-label="Close">×</button>
+        </header>
+        <div class="course-fields">
+          <label class="field">
+            <span>Course</span>
+            <input id="course-code" autocomplete="off" list="course-options" required />
+          </label>
+          <label class="field">
+            <span>Grade (%)</span>
+            <input id="course-grade" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="—" />
+          </label>
+          <label class="field">
+            <span>Term</span>
+            <select id="course-term"></select>
+          </label>
+        </div>
+        <ul class="course-facts" id="course-facts"></ul>
+        <footer class="sheet-footer">
+          <button class="danger-button" type="button" id="course-drop">Drop course</button>
+          <button class="primary-button" type="submit" value="save">Save</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <datalist id="course-options"></datalist>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>

@@ -22,3 +22,8 @@
 
 /api/admin/*
   Cache-Control: no-store
+
+# The course planner is private and changes often; always revalidate.
+/courses/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache

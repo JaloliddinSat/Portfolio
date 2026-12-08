@@ -21,7 +21,7 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/admin/styles.css?v=17" />
+    <link rel="stylesheet" href="/admin/styles.css?v=18" />
   </head>
   <body>
     <main class="admin-shell">
@@ -66,7 +66,10 @@
       <section class="upload-card" id="upload-view" hidden>
         <nav class="admin-toolbar" aria-label="Admin navigation">
           <a class="admin-home-link" href="/">← Back to portfolio</a>
-          <button class="quiet-button" id="logout-button" type="button">Sign out</button>
+          <span class="admin-toolbar-actions">
+            <a class="quiet-button" href="/courses/">Course plan</a>
+            <button class="quiet-button" id="logout-button" type="button">Sign out</button>
+          </span>
         </nav>
         <div class="upload-heading">
           <div>
