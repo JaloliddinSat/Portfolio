@@ -41,6 +41,7 @@ export const validateCoursePlan = (plan) => {
     if (!Number.isInteger(term.year) || term.year < 2000 || term.year > 2100) fail(`${label} needs a year.`);
     if (!TYPES.has(term.type)) fail(`${label} must be a study, work or off term.`);
     if (!Array.isArray(term.courses) || term.courses.length > 12) fail(`${label} can hold at most 12 courses.`);
+    if (term.type === "work" && term.courses.length > 1) fail(`${label} is a work term and can hold one course.`);
     return {
       id: termId,
       label: text(term.label ?? "", 24, `${label} name`),

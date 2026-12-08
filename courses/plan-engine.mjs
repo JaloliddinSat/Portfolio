@@ -10,8 +10,11 @@ for (const group of CROSS_LISTS) for (const code of group) EQUIVALENT.set(code, 
 
 /** "math135" → "MATH 135"; anything that is not a course code → null. */
 export const normalizeCode = (value) => {
-  const match = String(value || "").trim().toUpperCase().match(/^([A-Z]{2,7})\s*(\d{1,3}[A-Z]?)$/);
-  return match ? `${match[1]} ${match[2]}` : null;
+  const match = String(value || "").trim().toUpperCase().match(/^([A-Z]{2,7})\s*(\d{1,3})([A-Z]?)$/);
+  if (!match) return null;
+  // Courses have three-digit numbers; only PD courses (PD 1, PD 11…) are shorter.
+  if (match[1] !== "PD" && match[2].length !== 3) return null;
+  return `${match[1]} ${match[2]}${match[3]}`;
 };
 
 export const parseCode = (code) => {
@@ -20,7 +23,7 @@ export const parseCode = (code) => {
   return { subject, number, level: subject === "PD" ? 0 : Math.floor(digits / 100) * 100 };
 };
 
-const equivalents = (code) => EQUIVALENT.get(code) || [code];
+export const equivalents = (code) => EQUIVALENT.get(code) || [code];
 const sameCourse = (a, b) => a === b || equivalents(a).includes(b);
 
 export const termKey = (term) => term.year * 3 + SEASON_ORDER[term.season];
@@ -86,7 +89,7 @@ const matchesFilter = (entry, filter) => {
   return true;
 };
 
-const plannedCodes = (entries) => new Set(entries.filter((entry) => entry.code).flatMap((entry) => equivalents(entry.code)));
+export const plannedCodes = (entries) => new Set(entries.filter((entry) => entry.code).flatMap((entry) => equivalents(entry.code)));
 
 const evaluatePick = (req, entries, consumed, inPlan) => {
   const free = entries.filter((entry) => usable(entry) && !consumed.has(entry.id)).sort(byBest);

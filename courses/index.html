@@ -21,8 +21,8 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/courses/courses.css?v=1" />
-    <script type="module" src="/courses/courses.js?v=1"></script>
+    <link rel="stylesheet" href="/courses/courses.css?v=2" />
+    <script type="module" src="/courses/courses.js?v=2"></script>
   </head>
   <body>
     <main class="auth-shell" id="auth-shell">
@@ -51,44 +51,22 @@
 
     <div class="app" id="app" hidden>
       <header class="toolbar">
-        <a class="home-link" href="/">← Portfolio</a>
+        <div class="toolbar-start">
+          <a class="home-link" href="/" aria-label="Back to portfolio">←</a>
+          <h1 class="toolbar-title">Course plan</h1>
+        </div>
         <div class="toolbar-actions">
           <span class="save-status" id="save-status" role="status" aria-live="polite"></span>
           <button class="quiet-button" id="undo-button" type="button" disabled title="Undo (⌘Z)">Undo</button>
-          <button class="quiet-button" id="export-button" type="button">Export</button>
-          <label class="quiet-button file-button">
-            Import
-            <input id="import-input" type="file" accept="application/json,.json" />
-          </label>
-          <a class="quiet-button" href="/admin/">Admin</a>
-          <button class="quiet-button" id="logout-button" type="button">Sign out</button>
+          <div id="more-slot"></div>
+          <input id="import-input" type="file" accept="application/json,.json" hidden />
         </div>
       </header>
 
-      <section class="overview" aria-labelledby="page-title">
-        <div class="overview-heading">
-          <div>
-            <span class="eyebrow">Honours Mathematics · Co-op</span>
-            <h1 id="page-title">Course plan</h1>
-          </div>
-          <div class="units-meter" id="units-meter"></div>
-        </div>
-
-        <div class="major-picker" role="group" aria-labelledby="majors-label">
-          <span class="picker-label" id="majors-label">Majors</span>
-          <div class="major-chips" id="major-chips"></div>
-        </div>
-
-        <div class="legend" aria-label="Legend">
-          <span data-status="met">Completed</span>
-          <span data-status="progress">In progress</span>
-          <span data-status="planned">Planned</span>
-          <span data-status="missing">Missing</span>
-        </div>
-      </section>
+      <section class="overview" id="overview" aria-label="Plan overview"></section>
 
       <nav class="view-tabs" aria-label="Sections">
-        <button type="button" data-view="plan" aria-pressed="true">Plan</button>
+        <button type="button" data-view="plan" aria-pressed="true">Terms</button>
         <button type="button" data-view="requirements" aria-pressed="false">Requirements</button>
       </nav>
 
@@ -98,30 +76,25 @@
       </div>
     </div>
 
-    <dialog class="sheet" id="add-dialog" aria-labelledby="add-title">
-      <form method="dialog" class="sheet-body" id="add-form">
+    <dialog class="sheet add-sheet" id="add-dialog" aria-labelledby="add-title">
+      <div class="sheet-body">
         <header class="sheet-header">
-          <h2 id="add-title">Add a course</h2>
+          <div class="add-heading">
+            <h2 id="add-title">Add a course to</h2>
+            <div id="add-term-slot"></div>
+          </div>
           <button class="icon-button" type="button" data-close aria-label="Close">×</button>
         </header>
-        <div class="add-row">
-          <label class="field">
-            <span>Course</span>
-            <input id="add-code" list="course-options" autocomplete="off" placeholder="e.g. STAT 340 or Non-math elective" required />
-          </label>
-          <label class="field">
-            <span>Term</span>
-            <select id="add-term"></select>
-          </label>
-          <button class="primary-button" type="submit" value="add">Add</button>
-        </div>
-        <p class="field-hint" id="add-hint"></p>
-        <div class="suggestions" id="add-suggestions"></div>
-      </form>
+        <form class="search-row" id="add-form" autocomplete="off">
+          <input id="add-search" type="search" placeholder="Search by code or name, e.g. STAT 340 or calculus" aria-label="Search courses" />
+        </form>
+        <div class="placeholder-row" id="placeholder-row"></div>
+        <div class="add-results" id="add-results"></div>
+      </div>
     </dialog>
 
     <dialog class="sheet" id="course-dialog" aria-labelledby="course-title">
-      <form method="dialog" class="sheet-body" id="course-form">
+      <form class="sheet-body" id="course-form">
         <header class="sheet-header">
           <div>
             <h2 id="course-title"></h2>
@@ -132,26 +105,28 @@
         <div class="course-fields">
           <label class="field">
             <span>Course</span>
-            <input id="course-code" autocomplete="off" list="course-options" required />
+            <input id="course-code" autocomplete="off" required />
           </label>
           <label class="field">
             <span>Grade (%)</span>
             <input id="course-grade" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="—" />
           </label>
-          <label class="field">
+          <div class="field">
             <span>Term</span>
-            <select id="course-term"></select>
-          </label>
+            <div id="course-term-slot"></div>
+          </div>
         </div>
         <ul class="course-facts" id="course-facts"></ul>
         <footer class="sheet-footer">
           <button class="danger-button" type="button" id="course-drop">Drop course</button>
-          <button class="primary-button" type="submit" value="save">Save</button>
+          <button class="primary-button" type="submit">Save</button>
         </footer>
       </form>
     </dialog>
 
-    <datalist id="course-options"></datalist>
-    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+      <span id="toast-text"></span>
+      <button type="button" id="toast-undo" hidden>Undo</button>
+    </div>
   </body>
 </html>

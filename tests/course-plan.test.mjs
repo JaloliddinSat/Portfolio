@@ -12,6 +12,8 @@ const { normalizeCode, termState, nextTerm, evaluatePlan, prereqGaps } = engine;
 assert.equal(normalizeCode('math135'), 'MATH 135');
 assert.equal(normalizeCode(' emls 129r '), 'EMLS 129R');
 assert.equal(normalizeCode('Non-math elective'), null);
+assert.equal(normalizeCode('econ 2'), null);
+assert.equal(normalizeCode('pd11'), 'PD 11');
 
 // Terms: Fall = Sep–Dec, Winter = Jan–Apr, Spring = May–Aug
 const dec = new Date('2026-12-07T12:00:00');
@@ -81,6 +83,7 @@ for (const bad of [
   { majors: [], terms: [{ id: 't', season: 'X', year: 2026, type: 'study', courses: [] }] },
   { majors: [], terms: [{ id: 't', season: 'F', year: 2026, type: 'study', courses: [{ id: 'c', code: 'MATH 135', grade: 120 }] }] },
   { majors: [], terms: [{ id: 'bad id!', season: 'F', year: 2026, type: 'study', courses: [] }] },
+  { majors: [], terms: [{ id: 't', season: 'W', year: 2027, type: 'work', courses: [{ id: 'a', code: 'PD 1', grade: null }, { id: 'b', code: 'PD 11', grade: null }] }] },
 ]) assert.throws(() => validateCoursePlan(bad), undefined, JSON.stringify(bad));
 
 // API: private, same-origin, stored in R2
