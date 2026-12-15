@@ -76,9 +76,14 @@ export async function onRequest(context) {
       element.setAttribute('data-grain-motion', settings.grainMotionEnabled ? 'on' : 'off');
     } })
     // Unannounced roles stay out of the HTML entirely until switched on in admin.
-    .on('[data-experience-gate="birdseye"]', { element(element) {
-      if (!settings.birdseyeExperienceEnabled) element.remove();
-      else element.removeAttribute('data-experience-gate');
+    // "birdseye" shows only when the switch is on, "no-birdseye" only when it is off;
+    // an unknown gate is removed so a typo can never leak an entry.
+    .on('[data-experience-gate]', { element(element) {
+      const gate = element.getAttribute('data-experience-gate');
+      const show = gate === 'birdseye' ? settings.birdseyeExperienceEnabled
+        : gate === 'no-birdseye' ? !settings.birdseyeExperienceEnabled : false;
+      if (show) element.removeAttribute('data-experience-gate');
+      else element.remove();
     } });
   if (!enabled) return rewriter.transform(response);
   return rewriter

@@ -230,7 +230,7 @@
         }, 15000);
       })();
     </script>
-    <link rel="stylesheet" href="styles.css?v=20261206-pointer" />
+    <link rel="stylesheet" href="styles.css?v=20261215-hero-roles" />
     <script type="importmap">
       {
         "imports": {
@@ -313,7 +313,9 @@
                 </h1>
                 <ul class="hero-facts" aria-label="Summary">
                   <li class="hero-reveal" style="--reveal-delay: 380ms">Computational Math + Statistics <span>@ Waterloo</span></li>
-                  <li class="hero-reveal hero-fact-role" style="--reveal-delay: 380ms">Autonomy Software Developer <span>@ WATonomous</span></li>
+                  <li class="hero-reveal hero-fact-role" data-experience-gate="birdseye" style="--reveal-delay: 380ms">Computer Vision Engineer <span>@ Birdseye</span></li>
+                  <li class="hero-reveal hero-fact-role" data-experience-gate="no-birdseye" style="--reveal-delay: 380ms">Autonomy Software Developer <span>@ WATonomous</span></li>
+                  <li class="hero-reveal hero-fact-role hero-fact-secondary" data-experience-gate="birdseye" style="--reveal-delay: 380ms">Autonomy team <span>@ WATonomous</span></li>
                 </ul>
                 <div class="hero-actions">
                   <a class="button button-primary hero-reveal" style="--reveal-delay: 560ms" href="/resume/resume.pdf" target="_blank" rel="noopener noreferrer">Resume <svg class="icon-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg></a>
@@ -381,7 +383,7 @@
             </header>
             <div class="section-body">
               <ol class="timeline" data-glow-line="rail" data-glow-offset="4.5">
-                <!-- data-experience-gate entries are removed by the middleware until switched on in admin. -->
+                <!-- data-experience-gate entries are kept or removed by the middleware from the admin switches. -->
                 <li class="timeline-item" data-experience-gate="birdseye">
                   <article class="experience">
                     <header class="experience-head">

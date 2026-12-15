@@ -1493,6 +1493,21 @@ a:focus-visible > .icon-arrow {
   font-weight: 500;
 }
 
+/* A side role under the main one: smaller, dimmer, tucked closer. */
+.hero-facts .hero-fact-secondary {
+  margin-top: -3px;
+  color: rgba(255, 255, 255, 0.46);
+  font-size: clamp(0.86rem, 1.06vw, 0.95rem);
+}
+
+.hero-facts .hero-fact-secondary::before {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.hero-facts .hero-fact-secondary span {
+  color: rgba(255, 255, 255, 0.72);
+}
+
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2715,6 +2730,11 @@ html[data-theme="light"] .stepnote-project .tag img[src$="github.svg"] {
 
   .hero-facts li {
     font-size: 0.9rem;
+  }
+
+  .hero-facts .hero-fact-secondary {
+    margin-top: 0;
+    font-size: 0.8rem;
   }
 
   /* One row: the buttons and icon links run slightly past the copy column. */
