@@ -74,6 +74,11 @@ export async function onRequest(context) {
       element.setAttribute('data-hero-camera-duration', String(settings.heroCameraDuration));
       element.setAttribute('data-hero-reveal-duration', String(settings.heroRevealDuration));
       element.setAttribute('data-grain-motion', settings.grainMotionEnabled ? 'on' : 'off');
+    } })
+    // Unannounced roles stay out of the HTML entirely until switched on in admin.
+    .on('[data-experience-gate="birdseye"]', { element(element) {
+      if (!settings.birdseyeExperienceEnabled) element.remove();
+      else element.removeAttribute('data-experience-gate');
     } });
   if (!enabled) return rewriter.transform(response);
   return rewriter

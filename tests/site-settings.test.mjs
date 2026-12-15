@@ -51,7 +51,7 @@ let transforms=0;
 globalThis.HTMLRewriter=class {
   handlers=[];
   on(selector,handler){this.handlers.push([selector,handler]);return this;}
-  transform(response){transforms++;const inserted=[];for(const [selector,handler] of this.handlers)handler.element({setAttribute(key,value){inserted.push([key,value])},append(html){inserted.push([selector,html])},prepend(html){inserted.push([selector,html])}});return new Response(JSON.stringify(inserted),{headers:response.headers});}
+  transform(response){transforms++;const inserted=[];for(const [selector,handler] of this.handlers)handler.element({setAttribute(key,value){inserted.push([key,value])},removeAttribute(key){inserted.push(['-attr',selector,key])},remove(){inserted.push(['-remove',selector])},append(html){inserted.push([selector,html])},prepend(html){inserted.push([selector,html])}});return new Response(JSON.stringify(inserted),{headers:response.headers});}
 };
 const html=await readFile(root+'/index.html','utf8');
 assert(!/ascii/i.test(html));assert(!/ascii/i.test(await readFile(root+'/script.js','utf8')));assert(!/ascii/i.test(await readFile(root+'/styles.css','utf8')));
@@ -66,6 +66,14 @@ for(const bad of [1,'true',null]) assert.equal((await call('settings','POST',{gr
 assert.equal((await call('settings','POST',{grainMotionEnabled:true},cookie)).status,200);
 assert.equal(attr(await (await page()).text()),'on');
 await call('settings','POST',{grainMotionEnabled:false},cookie);}
+{const removed=async()=>JSON.parse(await (await page()).text()).some(([kind,selector])=>kind==='-remove'&&selector==='[data-experience-gate="birdseye"]');
+assert(html.includes('data-experience-gate="birdseye"'),'the Birdseye entry is gated in index.html');
+assert.equal(DEFAULT_SITE_SETTINGS.birdseyeExperienceEnabled,false,'Birdseye stays hidden by default');
+assert.equal(await removed(),true,'hidden Birdseye entry is stripped from the page');
+for(const bad of [1,'true',null]) assert.equal((await call('settings','POST',{birdseyeExperienceEnabled:bad},cookie)).status,400);
+assert.equal((await call('settings','POST',{birdseyeExperienceEnabled:true},cookie)).status,200);
+assert.equal(await removed(),false,'enabled Birdseye entry is served');
+await call('settings','POST',{birdseyeExperienceEnabled:false},cookie);}
 {const inserted=JSON.parse(await (await page()).text());
 assert(!inserted.some(([key,value])=>(key==='src'||key==='href')&&/(script\.js|styles\.css)/.test(value)),'asset versions come from index.html; the middleware must not pin them');}
 assert.equal((await page('/ascii-physics.js')).status,404);assert.equal((await page('/ascii-physics.css')).status,404);

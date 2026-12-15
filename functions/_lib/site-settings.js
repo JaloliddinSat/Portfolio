@@ -4,6 +4,7 @@ export const DEFAULT_SITE_SETTINGS = Object.freeze({
   heroRevealDuration: 3,
   gridContentGlowMultiplier: 0.25,
   grainMotionEnabled: false,
+  birdseyeExperienceEnabled: false,
   asciiEnabled: false,
   asciiGravityDimmingEnabled: true,
   asciiGravityDimmingMultiplier: 0.25,
@@ -49,7 +50,7 @@ const rules = {
   asciiCursorIdleTimeout: { min: 0, max: 60, label: 'Cursor idle timeout' },
   asciiCursorEscapeNudge: { min: 0, max: 600, label: 'Escape nudge' },
 };
-const booleanKeys = new Set(['asciiEnabled', 'asciiGravityDimmingEnabled', 'grainMotionEnabled']);
+const booleanKeys = new Set(['asciiEnabled', 'asciiGravityDimmingEnabled', 'grainMotionEnabled', 'birdseyeExperienceEnabled']);
 const valid = (key, value) => {
   if (booleanKeys.has(key)) return typeof value === 'boolean';
   const rule = rules[key];
@@ -77,7 +78,8 @@ export function validateSiteSettingsPatch(raw) {
       throw new Error(rule
         ? `${rule.label} must be ${rule.choices ? '20, 40, 60, 80, or 100 percent' : `${rule.integer ? 'a whole number ' : ''}between ${rule.min} and ${rule.max}`}.`
         : key === 'asciiGravityDimmingEnabled' ? 'Choose whether gravity dimming is enabled.'
-          : key === 'grainMotionEnabled' ? 'Choose whether the film grain moves.' : 'Choose whether floating ASCII is enabled.');
+          : key === 'grainMotionEnabled' ? 'Choose whether the film grain moves.'
+          : key === 'birdseyeExperienceEnabled' ? 'Choose whether the Birdseye experience is shown.' : 'Choose whether floating ASCII is enabled.');
     }
   }
   return raw;

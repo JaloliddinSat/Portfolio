@@ -77,6 +77,9 @@ let publishedAsciiEnabled = false;
 const grainToggle = document.querySelector("#grain-motion-toggle");
 const grainDetail = document.querySelector("#grain-motion-detail");
 let publishedGrainMotion = false;
+const birdseyeToggle = document.querySelector("#birdseye-experience-toggle");
+const birdseyeDetail = document.querySelector("#birdseye-experience-detail");
+let publishedBirdseye = false;
 const tuningForm = document.querySelector("#ascii-settings-form");
 const tuningFields = document.querySelector("#ascii-tuning-fields");
 const tuningStatus = document.querySelector("#ascii-tuning-status");
@@ -164,6 +167,11 @@ const renderSiteSettings = (settings, preserveDraft = false) => {
   grainDetail.textContent = publishedGrainMotion
     ? "The grain shimmers. It still holds still for reduced motion and data saver."
     : "The grain stays still. Same colour and strength, no shimmer.";
+  publishedBirdseye = settings.birdseyeExperienceEnabled === true;
+  birdseyeToggle.checked = publishedBirdseye;
+  birdseyeDetail.textContent = publishedBirdseye
+    ? "Computer Vision Engineer, Jan to Apr 2027, is listed under Experience."
+    : "Hidden. The role is left out of the page until the contract is signed.";
   if (!preserveDraft) {
     for (const [key, input] of Object.entries(tuningInputs)) {
       if (key === 'asciiGravityDimmingEnabled') input.checked = settings[key];
@@ -179,6 +187,7 @@ const renderSiteSettings = (settings, preserveDraft = false) => {
 const loadSiteSettings = async () => {
   featureToggle.disabled = true;
   grainToggle.disabled = true;
+  birdseyeToggle.disabled = true;
   tuningFields.disabled = true;
   cameraFields.disabled = true;
   setStatus(settingsStatus);
@@ -186,11 +195,13 @@ const loadSiteSettings = async () => {
     renderSiteSettings(await request("settings"));
     featureToggle.disabled = false;
     grainToggle.disabled = false;
+    birdseyeToggle.disabled = false;
     tuningFields.disabled = false;
     cameraFields.disabled = false;
   } catch (error) {
     featureDetail.textContent = "Setting unavailable.";
     grainDetail.textContent = "Setting unavailable.";
+    birdseyeDetail.textContent = "Setting unavailable.";
     setStatus(settingsStatus, error.message, "error");
     setStatus(cameraStatus, error.message, "error");
   }
@@ -241,6 +252,29 @@ grainToggle.addEventListener("change", async () => {
     }
   } finally {
     grainToggle.disabled = false;
+  }
+});
+
+birdseyeToggle.addEventListener("change", async () => {
+  const desired = birdseyeToggle.checked;
+  birdseyeToggle.disabled = true;
+  setStatus(settingsStatus, "Saving…");
+  try {
+    renderSiteSettings(await request("settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ birdseyeExperienceEnabled: desired }),
+    }), true);
+    setStatus(settingsStatus, desired ? "Birdseye is shown on new page loads." : "Birdseye is hidden on new page loads.", "success");
+  } catch (error) {
+    birdseyeToggle.checked = publishedBirdseye;
+    setStatus(settingsStatus, error.message, "error");
+    if (error.status === 401) {
+      showView(loginView);
+      setStatus(loginStatus, "Your session expired. Please sign in again.", "error");
+    }
+  } finally {
+    birdseyeToggle.disabled = false;
   }
 });
 
