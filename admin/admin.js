@@ -29,6 +29,10 @@ const setStatus = (element, message = "", state = "") => {
   element.dataset.state = state;
 };
 
+// A dot on a sidebar tab while that section has unsaved edits.
+const markDirty = (tab, dirty) =>
+  document.querySelector(`.dashboard-tab[data-tab="${tab}"]`)?.toggleAttribute?.("data-dirty", dirty);
+
 const showView = (view) => {
   [loadingView, loginView, uploadView].forEach((element) => {
     element.hidden = element !== view;
@@ -105,6 +109,7 @@ const renderCameraSettings = (settings) => {
 };
 [cameraDuration, revealDuration].forEach(input => input.addEventListener("input", () => {
   cameraDraftDirty = true;
+  markDirty("hero", true);
   updateCameraOutput();
   setStatus(cameraStatus, "Unsaved changes.");
 }));
@@ -119,6 +124,7 @@ cameraForm.addEventListener("submit", async (event) => {
       body: JSON.stringify({ heroCameraDuration: Number(cameraDuration.value), heroRevealDuration: Number(revealDuration.value) }),
     });
     cameraDraftDirty = false;
+    markDirty("hero", false);
     renderCameraSettings(saved);
     document.querySelector("#camera-preview-link").href = `/?cameraPreview=${Date.now()}`;
     setStatus(cameraStatus, "Saved. Open the preview to replay the movement.", "success");
@@ -280,6 +286,7 @@ birdseyeToggle.addEventListener("change", async () => {
 
 tuningForm.addEventListener("input", () => {
   updateSpawnPreview();
+  markDirty("animation", true);
   setStatus(tuningStatus, "Unsaved changes.");
 });
 tuningForm.addEventListener("submit", async (event) => {
@@ -292,6 +299,7 @@ tuningForm.addEventListener("submit", async (event) => {
     renderSiteSettings(await request("settings", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settings),
     }));
+    markDirty("animation", false);
     setStatus(tuningStatus, "Saved. Reload the portfolio or debug preview to see the changes.", "success");
   } catch (error) {
     setStatus(tuningStatus, error.message, "error");
@@ -449,3 +457,84 @@ request("session")
     loadSiteSettings();
   })
   .catch(() => showView(loginView));
+
+// Sidebar tabs: one section on screen at a time, remembered in the URL hash.
+const dashboardTabs = [...(document.querySelectorAll?.(".dashboard-tab") ?? [])];
+if (dashboardTabs.length) {
+  // On phones the tabs and jump chips are sideways-scrolling strips: keep the active one visible.
+  const revealInStrip = (item) => {
+    const strip = item.parentElement;
+    if (strip.scrollWidth <= strip.clientWidth) return;
+    if (item.offsetLeft < strip.scrollLeft || item.offsetLeft + item.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+      strip.scrollTo({ left: item.offsetLeft - 8 });
+    }
+  };
+  const showTab = (name, { focus = false, remember = false } = {}) => {
+    const active = dashboardTabs.find((tab) => tab.dataset.tab === name) ?? dashboardTabs[0];
+    for (const tab of dashboardTabs) {
+      const selected = tab === active;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      document.getElementById(tab.getAttribute("aria-controls")).hidden = !selected;
+    }
+    revealInStrip(active);
+    if (focus) active.focus();
+    if (remember) history.replaceState(null, "", `#${active.dataset.tab}`);
+  };
+
+  dashboardTabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => {
+      showTab(tab.dataset.tab, { remember: true });
+      if (uploadView.getBoundingClientRect().top < 0) window.scrollTo({ top: 0 });
+    });
+    tab.addEventListener("keydown", (event) => {
+      const last = dashboardTabs.length - 1;
+      const next = {
+        ArrowDown: index + 1, ArrowRight: index + 1, ArrowUp: index - 1, ArrowLeft: index - 1, Home: 0, End: last,
+      }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      showTab(dashboardTabs[(next + last + 1) % (last + 1)].dataset.tab, { focus: true, remember: true });
+    });
+  });
+
+  document.querySelectorAll("[data-goto-tab]").forEach((link) => {
+    link.addEventListener("click", () => showTab(link.dataset.gotoTab, { focus: true, remember: true }));
+  });
+
+  const jumpButtons = [...document.querySelectorAll("[data-jump]")];
+  jumpButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      document.getElementById(button.dataset.jump)?.scrollIntoView({
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        block: "start",
+      });
+    });
+  });
+  // Highlight the group currently under the pinned jump bar.
+  const highlightGroup = () => {
+    const bar = document.querySelector(".panel-jump");
+    if (!bar || bar.closest("[hidden]")) return;
+    const line = bar.getBoundingClientRect().bottom + 24;
+    let current = jumpButtons[0];
+    for (const button of jumpButtons) {
+      if (document.getElementById(button.dataset.jump)?.getBoundingClientRect().top <= line) current = button;
+    }
+    // The last group can't scroll up to the line; at the bottom of the page it is the one in view.
+    const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+    if (atBottom) current = jumpButtons[jumpButtons.length - 1];
+    if (current?.getAttribute("aria-current") === "true") return;
+    jumpButtons.forEach((button) => button.setAttribute("aria-current", String(button === current)));
+    if (current) revealInStrip(current);
+  };
+  window.addEventListener("scroll", highlightGroup, { passive: true });
+  dashboardTabs.forEach((tab) => tab.addEventListener("click", highlightGroup));
+
+  window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+  showTab(location.hash.slice(1));
+}
+
+// Unsaved slider or animation edits survive a tab switch, but not a reload.
+window.addEventListener?.("beforeunload", (event) => {
+  if (document.querySelector?.(".dashboard-tab[data-dirty]")) event.preventDefault();
+});

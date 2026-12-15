@@ -21,7 +21,7 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/admin/styles.css?v=18" />
+    <link rel="stylesheet" href="/admin/styles.css?v=19" />
   </head>
   <body>
     <main class="admin-shell">
@@ -63,7 +63,7 @@
         </form>
       </section>
 
-      <section class="upload-card" id="upload-view" hidden>
+      <section class="upload-card admin-dashboard" id="upload-view" hidden>
         <nav class="admin-toolbar" aria-label="Admin navigation">
           <a class="admin-home-link" href="/">← Back to portfolio</a>
           <span class="admin-toolbar-actions">
@@ -71,235 +71,326 @@
             <button class="quiet-button" id="logout-button" type="button">Sign out</button>
           </span>
         </nav>
-        <div class="upload-heading">
-          <div>
-            <span class="eyebrow">Portfolio admin</span>
-            <h1>Manage portfolio</h1>
-            <p class="lede">Manage your site features, animation settings, and résumé.</p>
+        <header class="dashboard-heading">
+          <span class="eyebrow">Portfolio admin</span>
+          <h1>Manage portfolio</h1>
+        </header>
+
+        <div class="dashboard">
+          <div class="dashboard-tabs" role="tablist" aria-label="Admin sections">
+            <button class="dashboard-tab" type="button" role="tab" id="tab-switches" data-tab="switches" aria-controls="panel-switches" aria-selected="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="5" /><circle cx="16" cy="12" r="2.5" /></svg>
+              <span><strong>Switches</strong><small>Show or hide on the site</small></span>
+            </button>
+            <button class="dashboard-tab" type="button" role="tab" id="tab-resume" data-tab="resume" aria-controls="panel-resume" aria-selected="false" tabindex="-1">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4v13H7z" /><path d="M14 3.5v4h4M10 12h5M10 15.5h5" /></svg>
+              <span><strong>Résumé</strong><small>Replace the PDF</small></span>
+            </button>
+            <button class="dashboard-tab" type="button" role="tab" id="tab-hero" data-tab="hero" aria-controls="panel-hero" aria-selected="false" tabindex="-1">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></svg>
+              <span><strong>Hero</strong><small>Camera, reveal, splat look</small></span>
+            </button>
+            <button class="dashboard-tab" type="button" role="tab" id="tab-animation" data-tab="animation" aria-controls="panel-animation" aria-selected="false" tabindex="-1">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
+              <span><strong>Animation</strong><small>Grid glow and floating ASCII</small></span>
+            </button>
+          </div>
+
+          <div class="dashboard-panels">
+            <section class="dashboard-panel" role="tabpanel" id="panel-switches" aria-labelledby="tab-switches">
+              <header class="panel-head">
+                <h2>Switches</h2>
+                <p>Everything visitors can or can’t see. Changes apply on the next page load.</p>
+              </header>
+              <div class="settings-card">
+                <h3>Content</h3>
+                <label class="feature-switch" for="birdseye-experience-toggle">
+                  <span><strong>Birdseye experience</strong><span id="birdseye-experience-detail">Checking current setting…</span></span>
+                  <input id="birdseye-experience-toggle" type="checkbox" role="switch" aria-describedby="birdseye-experience-detail" disabled />
+                </label>
+              </div>
+              <div class="settings-card">
+                <h3>Effects</h3>
+                <label class="feature-switch" for="ascii-feature-toggle">
+                  <span><strong>Floating ASCII</strong><span id="ascii-feature-detail">Checking current setting…</span></span>
+                  <input id="ascii-feature-toggle" type="checkbox" role="switch" aria-describedby="ascii-feature-detail" disabled />
+                </label>
+                <label class="feature-switch" for="grain-motion-toggle">
+                  <span><strong>Moving film grain</strong><span id="grain-motion-detail">Checking current setting…</span></span>
+                  <input id="grain-motion-toggle" type="checkbox" role="switch" aria-describedby="grain-motion-detail" disabled />
+                </label>
+              </div>
+              <p class="form-status" id="settings-status" role="status" aria-live="polite"></p>
+            </section>
+
+            <section class="dashboard-panel" role="tabpanel" id="panel-resume" aria-labelledby="tab-resume" hidden>
+              <header class="panel-head">
+                <h2>Résumé</h2>
+                <p>Drop in a PDF to replace the résumé shown across the site.</p>
+              </header>
+              <div class="settings-card resume-section">
+                <form id="upload-form">
+                  <label class="drop-zone" id="drop-zone" for="resume-file">
+                    <input id="resume-file" name="resume" type="file" accept="application/pdf,.pdf" />
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 16V4M7.5 8.5 12 4l4.5 4.5M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14" />
+                    </svg>
+                    <strong id="drop-title">Drop your résumé here</strong>
+                    <span id="drop-detail">or choose a PDF · up to 10 MB</span>
+                  </label>
+
+                  <div class="file-row" id="file-row" hidden>
+                    <div>
+                      <strong id="file-name"></strong>
+                      <span id="file-size"></span>
+                    </div>
+                    <div class="file-actions">
+                      <a
+                        class="quiet-button"
+                        id="preview-upload-button"
+                        href="#"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >View uploaded résumé</a>
+                      <button class="quiet-button" id="clear-file" type="button">Remove</button>
+                    </div>
+                  </div>
+
+                  <div class="progress" id="progress" hidden aria-label="Upload progress">
+                    <span id="progress-bar"></span>
+                  </div>
+
+                  <button class="primary-button" id="upload-button" type="submit" disabled>
+                    Publish résumé
+                  </button>
+                  <p class="form-status" id="upload-status" role="status" aria-live="polite"></p>
+                </form>
+
+                <div class="current-file" id="current-file">
+                  <div>
+                    <span class="current-file-label" id="current-file-label">Current résumé</span>
+                    <strong id="current-file-title">Review the PDF currently shown on your portfolio.</strong>
+                    <span id="current-file-date"></span>
+                  </div>
+                  <a
+                    class="secondary-button"
+                    id="view-resume-button"
+                    href="/resume/resume.pdf"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >View current résumé</a>
+                </div>
+              </div>
+            </section>
+
+            <section class="dashboard-panel" role="tabpanel" id="panel-hero" aria-labelledby="tab-hero" hidden>
+              <header class="panel-head">
+                <h2>Hero</h2>
+                <p>The opening camera move, the reveal, and the look of the 3D scene.</p>
+              </header>
+              <div class="settings-card">
+                <h3 id="camera-settings-title">Camera &amp; reveal</h3>
+                <form id="camera-settings-form">
+                  <fieldset id="camera-settings-fields" disabled>
+                    <label class="ascii-spawn-label" for="hero-camera-duration">A → B duration <output id="hero-camera-duration-output" for="hero-camera-duration">3.2 seconds</output></label>
+                    <input id="hero-camera-duration" type="range" min="1" max="10" step="0.1" value="3.2" aria-describedby="camera-duration-help" />
+                    <div class="camera-speed-labels" aria-hidden="true"><span>Faster · 1 second</span><span>Slower · 10 seconds</span></div>
+                    <p class="debug-portfolio-note" id="camera-duration-help">Choose how long the camera takes to travel from the overhead view to the final view. Save, then open the portfolio to replay it.</p>
+                    <label class="ascii-spawn-label" for="hero-reveal-duration">Cylinder growth duration <output id="hero-reveal-duration-output" for="hero-reveal-duration">3.0 seconds</output></label>
+                    <input id="hero-reveal-duration" type="range" min="0.5" max="10" step="0.1" value="3" aria-describedby="reveal-duration-help" />
+                    <div class="camera-speed-labels" aria-hidden="true"><span>Faster · 0.5 seconds</span><span>Slower · 10 seconds</span></div>
+                    <p class="debug-portfolio-note" id="reveal-duration-help">Choose how quickly the cylinder turns the point cloud into the full scene. Independent of camera movement speed.</p>
+                    <button class="primary-button" type="submit">Save camera &amp; reveal</button>
+                  </fieldset>
+                  <p class="form-status" id="camera-settings-status" role="status" aria-live="polite"></p>
+                  <a class="secondary-button debug-portfolio-link" id="camera-preview-link" href="/?cameraPreview" target="_blank" rel="noopener noreferrer">Preview hero animation ↗</a>
+                </form>
+              </div>
+              <div class="settings-card">
+                <h3>Splat tuning tools</h3>
+                <p class="card-note">Private live previews. Copy the settings from a tool to apply them publicly.</p>
+                <div class="tool-grid">
+                  <a class="tool-link" href="/?debugSplatColor" target="_blank" rel="noopener noreferrer">
+                    <strong>Color grade <svg class="icon-ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg></strong>
+                    <span>Private RGB curves and LUT preview. Copy a grade to share it before applying it to the public splat.</span>
+                  </a>
+                  <a class="tool-link" href="/?debugSplatCutoff" target="_blank" rel="noopener noreferrer">
+                    <strong>Distance cutoff <svg class="icon-ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg></strong>
+                    <span>Live distance and soft-edge preview. Compare the full scene, then copy the settings to share before applying them publicly.</span>
+                  </a>
+                  <a class="tool-link" href="/?debugSplatFog" target="_blank" rel="noopener noreferrer">
+                    <strong>Foreground &amp; background fog <svg class="icon-ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg></strong>
+                    <span>Private live distance, falloff, darkening, blur, and fog preview. Copy your settings to share them.</span>
+                  </a>
+                  <a class="tool-link" href="/?debugSplatOverlay" target="_blank" rel="noopener noreferrer">
+                    <strong>Edge &amp; scroll gradients <svg class="icon-ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg></strong>
+                    <span>Separate dark and light theme strength (up to 100×) and scroll start timing. Private live preview with copyable settings.</span>
+                  </a>
+                  <a class="tool-link" href="/?debugSplatWash" target="_blank" rel="noopener noreferrer">
+                    <strong>Light-theme end-of-scroll wash <svg class="icon-ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg></strong>
+                    <span>Start, end, and max opacity of the white layer that rises over the splat at the end of the hero scroll. Opens in the light theme.</span>
+                  </a>
+                  <a class="tool-link" href="/?debugSplatCameraClip" target="_blank" rel="noopener noreferrer">
+                    <strong>Camera clip sphere <svg class="icon-ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg></strong>
+                    <span>Erases splats near the lens so nothing flies past during camera moves. Radius, softness, offset, and a highlight mode.</span>
+                  </a>
+                </div>
+              </div>
+            </section>
+
+            <section class="dashboard-panel" role="tabpanel" id="panel-animation" aria-labelledby="tab-animation" hidden>
+              <header class="panel-head">
+                <h2>Animation</h2>
+                <p>Saved settings apply to new page loads, including the private debug preview. Saving does not turn the public effect on; that’s under <button class="inline-link" type="button" data-goto-tab="switches">Switches</button>.</p>
+              </header>
+              <div class="settings-card">
+                <div class="tool-grid tool-grid-single">
+                  <a class="tool-link" href="/?debugPortfolio" target="_blank" rel="noopener noreferrer">
+                    <strong>Portfolio debug mode <svg class="icon-ext" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5" /></svg></strong>
+                    <span>Private preview with ASCII, frame timings, pause history, and comparison controls. Public settings stay unchanged.</span>
+                  </a>
+                </div>
+              </div>
+              <nav class="panel-jump" aria-label="Animation groups">
+                <button type="button" data-jump="anim-glow">Grid glow &amp; gravity dimming</button>
+                <button type="button" data-jump="anim-ascii">Floating ASCII</button>
+                <button type="button" data-jump="anim-throw">Dragging &amp; throwing</button>
+                <button type="button" data-jump="anim-light">Light theme cursor</button>
+                <button type="button" data-jump="anim-dark">Dark theme cursor</button>
+                <button type="button" data-jump="anim-pass">Pass-through</button>
+              </nav>
+              <form id="ascii-settings-form" class="ascii-settings-form">
+                <fieldset id="ascii-tuning-fields" disabled>
+                  <legend class="visually-hidden">Animation settings</legend>
+                  <section class="settings-card settings-group" id="anim-glow" aria-labelledby="anim-glow-title">
+                    <h3 id="anim-glow-title">Background grid glow</h3>
+                    <div class="ascii-tuning-grid">
+                      <label for="grid-content-glow-multiplier">Glow over content (multiplier)
+                        <input id="grid-content-glow-multiplier" name="gridContentGlowMultiplier" type="number" min="0" max="1" step="any" value="0.25" required />
+                        <small>Brightness when the cursor overlaps text or a content box. 0 hides the glow; 0.25 keeps 25%; 1 keeps full brightness. Works in both themes, even with floating ASCII off.</small>
+                      </label>
+                    </div>
+                    <label class="feature-switch" for="ascii-gravity-dimming-enabled">
+                      <span><strong>Gravity dimming</strong><small>Weaken cursor forces over the same content regions that dim the grid glow, in both themes.</small></span>
+                      <input id="ascii-gravity-dimming-enabled" name="asciiGravityDimmingEnabled" type="checkbox" role="switch" checked />
+                    </label>
+                    <div class="ascii-tuning-grid">
+                      <label for="ascii-gravity-dimming-multiplier">Gravity dimming (multiplier)
+                        <input id="ascii-gravity-dimming-multiplier" name="asciiGravityDimmingMultiplier" type="number" min="0" max="1" step="any" value="0.25" required />
+                        <small>0 disables cursor forces over content; 0.25 keeps 25% strength; 1 keeps full strength. Empty space keeps full strength. Independent of glow brightness.</small>
+                      </label>
+                    </div>
+                  </section>
+                  <section class="settings-card settings-group" id="anim-ascii" aria-labelledby="anim-ascii-title">
+                    <h3 id="anim-ascii-title">Floating ASCII</h3>
+                    <div class="ascii-tuning-grid">
+                      <label for="ascii-rotation-multiplier">Rotation speed multiplier
+                        <input id="ascii-rotation-multiplier" name="asciiRotationMultiplier" type="number" min="0" max="4" step="0.1" value="1" required />
+                        <small>1× is the current speed. 0 stops rotation.</small>
+                      </label>
+                      <label for="ascii-scale-multiplier">Scale multiplier
+                        <input id="ascii-scale-multiplier" name="asciiScaleMultiplier" type="number" min="0.25" max="3" step="0.05" value="1" required />
+                        <small>Multiplies every character’s randomized size.</small>
+                      </label>
+                      <label for="ascii-particle-limit">Total character limit
+                        <input id="ascii-particle-limit" name="asciiParticleLimit" type="number" min="0" max="500" step="1" value="240" required />
+                        <small>0–500 characters. Lower counts are lighter.</small>
+                      </label>
+                    </div>
+                    <label class="ascii-spawn-label" for="ascii-spawn-width">Spawn width from the sides <output id="ascii-spawn-output" for="ascii-spawn-width">100%</output></label>
+                    <input id="ascii-spawn-width" name="asciiSpawnWidth" type="range" min="20" max="100" step="20" value="100" aria-describedby="ascii-spawn-help" />
+                    <div class="ascii-spawn-preview" id="ascii-spawn-preview" aria-hidden="true">
+                      <span>20%</span><span>20%</span><span>20%</span><span>20%</span><span>20%</span><i></i><i></i>
+                    </div>
+                    <p class="debug-portfolio-note" id="ascii-spawn-help">20% spawns in the outer 10% on each side, leaving the middle 80% empty. Increase to 100% to use the whole top edge.</p>
+                  </section>
+                  <section class="settings-card settings-group" id="anim-throw" aria-labelledby="anim-throw-title">
+                    <h3 id="anim-throw-title">Dragging and throwing</h3>
+                    <div class="ascii-tuning-grid">
+                      <label for="ascii-throw-cooldown">Post-release force cooldown (seconds)
+                        <input id="ascii-throw-cooldown" name="asciiThrowCooldown" type="number" min="0" max="10" step="any" value="1.5" required />
+                        <small>After letting go, that character ignores attraction, repulsion and escape nudges for this long. Keeps its throw velocity, with normal collisions and speed limits. 0 disables the cooldown.</small>
+                      </label>
+                    </div>
+                  </section>
+                  <section class="settings-card settings-group" id="anim-light" aria-labelledby="anim-light-title">
+                    <h3 id="anim-light-title">Light theme: cursor repulsion</h3>
+                    <p class="debug-portfolio-note">Repels characters away from the cursor. The force softens near the cursor and reaches zero at the radius.</p>
+                    <div class="ascii-tuning-grid">
+                      <label for="ascii-light-cursor-strength">Cursor strength (px/s²)
+                        <input id="ascii-light-cursor-strength" name="asciiLightCursorStrength" type="number" min="0" max="3000" step="any" value="0" required />
+                        <small>0 disables cursor forces. Try 400 to start.</small>
+                      </label>
+                      <label for="ascii-light-cursor-radius">Influence radius (px)
+                        <input id="ascii-light-cursor-radius" name="asciiLightCursorRadius" type="number" min="0" max="2000" step="any" value="300" required />
+                        <small>Only characters inside this distance feel the force. 0 disables it.</small>
+                      </label>
+                      <label for="ascii-light-cursor-falloff">Falloff exponent
+                        <input id="ascii-light-cursor-falloff" name="asciiLightCursorFalloff" type="number" min="0.25" max="6" step="any" value="2" required />
+                        <small>1 is linear. Higher values concentrate the force near the cursor; lower values spread it farther. At half the radius, 2 gives 25% strength.</small>
+                      </label>
+                      <label for="ascii-light-max-velocity">Maximum speed (px/s)
+                        <input id="ascii-light-max-velocity" name="asciiLightMaxVelocity" type="number" min="0" max="600" step="any" value="600" required />
+                        <small>Caps total character speed, including throws and collisions. 0 stops travel; manual dragging still works.</small>
+                      </label>
+                    </div>
+                  </section>
+                  <section class="settings-card settings-group" id="anim-dark" aria-labelledby="anim-dark-title">
+                    <h3 id="anim-dark-title">Dark theme: cursor attraction</h3>
+                    <p class="debug-portfolio-note">Attracts characters toward the cursor. The force softens near the cursor and reaches zero at the radius.</p>
+                    <div class="ascii-tuning-grid">
+                      <label for="ascii-cursor-strength">Cursor strength (px/s²)
+                        <input id="ascii-cursor-strength" name="asciiCursorStrength" type="number" min="0" max="3000" step="any" value="0" required />
+                        <small>0 disables cursor forces. Try 400 to start.</small>
+                      </label>
+                      <label for="ascii-cursor-radius">Influence radius (px)
+                        <input id="ascii-cursor-radius" name="asciiCursorRadius" type="number" min="0" max="2000" step="any" value="300" required />
+                        <small>Only characters inside this distance feel the force. 0 disables it.</small>
+                      </label>
+                      <label for="ascii-cursor-falloff">Falloff exponent
+                        <input id="ascii-cursor-falloff" name="asciiCursorFalloff" type="number" min="0.25" max="6" step="any" value="2" required />
+                        <small>1 is linear. Higher values concentrate the force near the cursor; lower values spread it farther. At half the radius, 2 gives 25% strength.</small>
+                      </label>
+                      <label for="ascii-max-velocity">Maximum speed (px/s)
+                        <input id="ascii-max-velocity" name="asciiMaxVelocity" type="number" min="0" max="600" step="any" value="600" required />
+                        <small>Caps total character speed, including throws and collisions. 0 stops travel; manual dragging still works.</small>
+                      </label>
+                    </div>
+                  </section>
+                  <section class="settings-card settings-group" id="anim-pass" aria-labelledby="anim-pass-title">
+                    <h3 id="anim-pass-title">Pass-through attraction</h3>
+                    <p class="debug-portfolio-note">In dark theme, characters near the cursor temporarily stop feeling attraction so they can fly past. Attraction returns after the cooldown and once they are at least 1.5× the release distance away. Light-theme repulsion stays continuous.</p>
+                    <div class="ascii-tuning-grid">
+                      <label for="ascii-cursor-idle-timeout">Cursor idle timeout (seconds)
+                        <input id="ascii-cursor-idle-timeout" name="asciiCursorIdleTimeout" type="number" min="0" max="60" step="any" value="2" required />
+                        <small>In dark theme, turns cursor attraction and escape nudges off after the cursor stops moving. Move it again to restore them. Scrolling does not reset the timer. 0 disables the timeout.</small>
+                      </label>
+                      <label for="ascii-cursor-release-distance">Release distance (px)
+                        <input id="ascii-cursor-release-distance" name="asciiCursorReleaseDistance" type="number" min="0" max="500" step="any" value="40" required />
+                        <small>Distance that starts the cooldown. Limited to the influence radius. 0 disables pass-through.</small>
+                      </label>
+                      <label for="ascii-cursor-cooldown">Attraction cooldown (seconds)
+                        <input id="ascii-cursor-cooldown" name="asciiCursorCooldown" type="number" min="0" max="10" step="any" value="1" required />
+                        <small>How long attraction stays off for each released character.</small>
+                      </label>
+                      <label for="ascii-cursor-escape-nudge">Escape nudge (px/s)
+                        <input id="ascii-cursor-escape-nudge" name="asciiCursorEscapeNudge" type="number" min="0" max="600" step="any" value="100" required />
+                        <small>Gives slow characters an outward speed inside the release zone. Faster characters keep their momentum. Respects maximum speed; 0 disables the nudge.</small>
+                      </label>
+                    </div>
+                  </section>
+                  <div class="save-bar">
+                    <p class="form-status" id="ascii-tuning-status" role="status" aria-live="polite"></p>
+                    <button class="primary-button" type="submit">Save animation settings</button>
+                  </div>
+                </fieldset>
+              </form>
+            </section>
           </div>
         </div>
-
-        <section class="site-settings" aria-labelledby="camera-settings-title">
-          <h2 id="camera-settings-title">Hero camera &amp; reveal</h2>
-          <form id="camera-settings-form">
-            <fieldset id="camera-settings-fields" disabled>
-              <label class="ascii-spawn-label" for="hero-camera-duration">A → B duration <output id="hero-camera-duration-output" for="hero-camera-duration">3.2 seconds</output></label>
-              <input id="hero-camera-duration" type="range" min="1" max="10" step="0.1" value="3.2" aria-describedby="camera-duration-help" />
-              <div class="camera-speed-labels" aria-hidden="true"><span>Faster · 1 second</span><span>Slower · 10 seconds</span></div>
-              <p class="debug-portfolio-note" id="camera-duration-help">Choose how long the camera takes to travel from the overhead view to the final view. Save, then open the portfolio to replay it.</p>
-              <label class="ascii-spawn-label" for="hero-reveal-duration">Cylinder growth duration <output id="hero-reveal-duration-output" for="hero-reveal-duration">3.0 seconds</output></label>
-              <input id="hero-reveal-duration" type="range" min="0.5" max="10" step="0.1" value="3" aria-describedby="reveal-duration-help" />
-              <div class="camera-speed-labels" aria-hidden="true"><span>Faster · 0.5 seconds</span><span>Slower · 10 seconds</span></div>
-              <p class="debug-portfolio-note" id="reveal-duration-help">Choose how quickly the cylinder turns the point cloud into the full scene. Independent of camera movement speed.</p>
-              <button class="primary-button" type="submit">Save camera &amp; reveal</button>
-            </fieldset>
-            <p class="form-status" id="camera-settings-status" role="status" aria-live="polite"></p>
-            <a class="secondary-button debug-portfolio-link" id="camera-preview-link" href="/?cameraPreview" target="_blank" rel="noopener noreferrer">Preview hero animation ↗</a>
-          </form>
-        </section>
-
-        <section class="site-settings" aria-labelledby="site-settings-title">
-          <h2 id="site-settings-title">Site features</h2>
-          <a class="secondary-button debug-portfolio-link" href="/?debugSplatCameraClip" target="_blank" rel="noopener noreferrer">Tune camera clip sphere ↗</a>
-          <p class="debug-portfolio-note">A sphere parented to the camera that erases splats near the lens so nothing flies past during camera moves. Adjustable radius, softness, and offset; highlight mode shows what gets clipped. Copy the settings to share.</p>
-          <a class="secondary-button debug-portfolio-link" href="/?debugSplatWash" target="_blank" rel="noopener noreferrer">Tune light-theme end-of-scroll wash ↗</a>
-          <p class="debug-portfolio-note">Start, end, and max opacity of the white layer that rises over the splat at the end of the hero scroll. Opens in the light theme; private live preview with copyable settings.</p>
-          <a class="secondary-button debug-portfolio-link" href="/?debugSplatOverlay" target="_blank" rel="noopener noreferrer">Tune edge / scroll gradients ↗</a>
-          <p class="debug-portfolio-note">Separate dark and light theme strength (up to 100×) and scroll start timing. Private live preview with copyable settings.</p>
-          <a class="secondary-button debug-portfolio-link" href="/?debugSplatFog" target="_blank" rel="noopener noreferrer">Tune foreground &amp; background fog ↗</a>
-          <p class="debug-portfolio-note">Private live distance, falloff, darkening, blur, and fog preview. Copy your settings to share them.</p>
-          <a class="secondary-button debug-portfolio-link" href="/?debugSplatCutoff" target="_blank" rel="noopener noreferrer">Tune splat distance cutoff ↗</a>
-          <p class="debug-portfolio-note">Live distance and soft-edge preview. Compare the full scene, then copy the settings to share before applying them publicly.</p>
-          <a class="secondary-button debug-portfolio-link" href="/?debugSplatColor" target="_blank" rel="noopener noreferrer">Color grade the hero splat ↗</a>
-          <p class="debug-portfolio-note">Private RGB curves and LUT preview. Copy a grade to share it before applying it to the public splat.</p>
-          <a class="secondary-button debug-portfolio-link" href="/?debugPortfolio" target="_blank" rel="noopener noreferrer">Open portfolio debug mode ↗</a>
-          <p class="debug-portfolio-note">Private preview with ASCII, frame timings, pause history, and comparison controls. Public settings stay unchanged.</p>
-          <label class="feature-switch" for="ascii-feature-toggle">
-            <span><strong>Floating ASCII</strong><span id="ascii-feature-detail">Checking current setting…</span></span>
-            <input id="ascii-feature-toggle" type="checkbox" role="switch" aria-describedby="ascii-feature-detail" disabled />
-          </label>
-          <label class="feature-switch" for="grain-motion-toggle">
-            <span><strong>Moving film grain</strong><span id="grain-motion-detail">Checking current setting…</span></span>
-            <input id="grain-motion-toggle" type="checkbox" role="switch" aria-describedby="grain-motion-detail" disabled />
-          </label>
-          <label class="feature-switch" for="birdseye-experience-toggle">
-            <span><strong>Birdseye experience</strong><span id="birdseye-experience-detail">Checking current setting…</span></span>
-            <input id="birdseye-experience-toggle" type="checkbox" role="switch" aria-describedby="birdseye-experience-detail" disabled />
-          </label>
-          <p class="form-status" id="settings-status" role="status" aria-live="polite"></p>
-          <form id="ascii-settings-form" class="ascii-settings-form">
-            <fieldset id="ascii-tuning-fields" disabled>
-              <legend>Animation settings</legend>
-              <h3>Background grid glow</h3>
-              <div class="ascii-tuning-grid">
-                <label for="grid-content-glow-multiplier">Glow over content (multiplier)
-                  <input id="grid-content-glow-multiplier" name="gridContentGlowMultiplier" type="number" min="0" max="1" step="any" value="0.25" required />
-                  <small>Brightness when the cursor overlaps text or a content box. 0 hides the glow; 0.25 keeps 25%; 1 keeps full brightness. Works in both themes, even with floating ASCII off.</small>
-                </label>
-              </div>
-              <label class="feature-switch" for="ascii-gravity-dimming-enabled">
-                <span><strong>Gravity dimming</strong><small>Weaken cursor forces over the same content regions that dim the grid glow, in both themes.</small></span>
-                <input id="ascii-gravity-dimming-enabled" name="asciiGravityDimmingEnabled" type="checkbox" role="switch" checked />
-              </label>
-              <div class="ascii-tuning-grid">
-                <label for="ascii-gravity-dimming-multiplier">Gravity dimming (multiplier)
-                  <input id="ascii-gravity-dimming-multiplier" name="asciiGravityDimmingMultiplier" type="number" min="0" max="1" step="any" value="0.25" required />
-                  <small>0 disables cursor forces over content; 0.25 keeps 25% strength; 1 keeps full strength. Empty space keeps full strength. Independent of glow brightness.</small>
-                </label>
-              </div>
-              <h3>Floating ASCII</h3>
-              <div class="ascii-tuning-grid">
-                <label for="ascii-rotation-multiplier">Rotation speed multiplier
-                  <input id="ascii-rotation-multiplier" name="asciiRotationMultiplier" type="number" min="0" max="4" step="0.1" value="1" required />
-                  <small>1× is the current speed. 0 stops rotation.</small>
-                </label>
-                <label for="ascii-scale-multiplier">Scale multiplier
-                  <input id="ascii-scale-multiplier" name="asciiScaleMultiplier" type="number" min="0.25" max="3" step="0.05" value="1" required />
-                  <small>Multiplies every character’s randomized size.</small>
-                </label>
-                <label for="ascii-particle-limit">Total character limit
-                  <input id="ascii-particle-limit" name="asciiParticleLimit" type="number" min="0" max="500" step="1" value="240" required />
-                  <small>0–500 characters. Lower counts are lighter.</small>
-                </label>
-              </div>
-              <label class="ascii-spawn-label" for="ascii-spawn-width">Spawn width from the sides <output id="ascii-spawn-output" for="ascii-spawn-width">100%</output></label>
-              <input id="ascii-spawn-width" name="asciiSpawnWidth" type="range" min="20" max="100" step="20" value="100" aria-describedby="ascii-spawn-help" />
-              <div class="ascii-spawn-preview" id="ascii-spawn-preview" aria-hidden="true">
-                <span>20%</span><span>20%</span><span>20%</span><span>20%</span><span>20%</span><i></i><i></i>
-              </div>
-              <p class="debug-portfolio-note" id="ascii-spawn-help">20% spawns in the outer 10% on each side, leaving the middle 80% empty. Increase to 100% to use the whole top edge.</p>
-              <h3>Dragging and throwing — both themes</h3>
-              <div class="ascii-tuning-grid">
-                <label for="ascii-throw-cooldown">Post-release force cooldown (seconds)
-                  <input id="ascii-throw-cooldown" name="asciiThrowCooldown" type="number" min="0" max="10" step="any" value="1.5" required />
-                  <small>After letting go, that character ignores attraction, repulsion and escape nudges for this long. Keeps its throw velocity, with normal collisions and speed limits. 0 disables the cooldown.</small>
-                </label>
-              </div>
-              <h3>Light theme — cursor repulsion</h3>
-              <p class="debug-portfolio-note">Repels characters away from the cursor. The force softens near the cursor and reaches zero at the radius.</p>
-              <div class="ascii-tuning-grid">
-                <label for="ascii-light-cursor-strength">Cursor strength (px/s²)
-                  <input id="ascii-light-cursor-strength" name="asciiLightCursorStrength" type="number" min="0" max="3000" step="any" value="0" required />
-                  <small>0 disables cursor forces. Try 400 to start.</small>
-                </label>
-                <label for="ascii-light-cursor-radius">Influence radius (px)
-                  <input id="ascii-light-cursor-radius" name="asciiLightCursorRadius" type="number" min="0" max="2000" step="any" value="300" required />
-                  <small>Only characters inside this distance feel the force. 0 disables it.</small>
-                </label>
-                <label for="ascii-light-cursor-falloff">Falloff exponent
-                  <input id="ascii-light-cursor-falloff" name="asciiLightCursorFalloff" type="number" min="0.25" max="6" step="any" value="2" required />
-                  <small>1 is linear. Higher values concentrate the force near the cursor; lower values spread it farther. At half the radius, 2 gives 25% strength.</small>
-                </label>
-                <label for="ascii-light-max-velocity">Maximum speed (px/s)
-                  <input id="ascii-light-max-velocity" name="asciiLightMaxVelocity" type="number" min="0" max="600" step="any" value="600" required />
-                  <small>Caps total character speed, including throws and collisions. 0 stops travel; manual dragging still works.</small>
-                </label>
-              </div>
-              <h3>Dark theme — cursor attraction</h3>
-              <p class="debug-portfolio-note">Attracts characters toward the cursor. The force softens near the cursor and reaches zero at the radius.</p>
-              <div class="ascii-tuning-grid">
-                <label for="ascii-cursor-strength">Cursor strength (px/s²)
-                  <input id="ascii-cursor-strength" name="asciiCursorStrength" type="number" min="0" max="3000" step="any" value="0" required />
-                  <small>0 disables cursor forces. Try 400 to start.</small>
-                </label>
-                <label for="ascii-cursor-radius">Influence radius (px)
-                  <input id="ascii-cursor-radius" name="asciiCursorRadius" type="number" min="0" max="2000" step="any" value="300" required />
-                  <small>Only characters inside this distance feel the force. 0 disables it.</small>
-                </label>
-                <label for="ascii-cursor-falloff">Falloff exponent
-                  <input id="ascii-cursor-falloff" name="asciiCursorFalloff" type="number" min="0.25" max="6" step="any" value="2" required />
-                  <small>1 is linear. Higher values concentrate the force near the cursor; lower values spread it farther. At half the radius, 2 gives 25% strength.</small>
-                </label>
-                <label for="ascii-max-velocity">Maximum speed (px/s)
-                  <input id="ascii-max-velocity" name="asciiMaxVelocity" type="number" min="0" max="600" step="any" value="600" required />
-                  <small>Caps total character speed, including throws and collisions. 0 stops travel; manual dragging still works.</small>
-                </label>
-              </div>
-              <h3>Pass-through attraction</h3>
-              <p class="debug-portfolio-note">In dark theme, characters near the cursor temporarily stop feeling attraction so they can fly past. Attraction returns after the cooldown and once they are at least 1.5× the release distance away. Light-theme repulsion stays continuous.</p>
-              <div class="ascii-tuning-grid">
-                <label for="ascii-cursor-idle-timeout">Cursor idle timeout (seconds)
-                  <input id="ascii-cursor-idle-timeout" name="asciiCursorIdleTimeout" type="number" min="0" max="60" step="any" value="2" required />
-                  <small>In dark theme, turns cursor attraction and escape nudges off after the cursor stops moving. Move it again to restore them. Scrolling does not reset the timer. 0 disables the timeout.</small>
-                </label>
-                <label for="ascii-cursor-release-distance">Release distance (px)
-                  <input id="ascii-cursor-release-distance" name="asciiCursorReleaseDistance" type="number" min="0" max="500" step="any" value="40" required />
-                  <small>Distance that starts the cooldown. Limited to the influence radius. 0 disables pass-through.</small>
-                </label>
-                <label for="ascii-cursor-cooldown">Attraction cooldown (seconds)
-                  <input id="ascii-cursor-cooldown" name="asciiCursorCooldown" type="number" min="0" max="10" step="any" value="1" required />
-                  <small>How long attraction stays off for each released character.</small>
-                </label>
-                <label for="ascii-cursor-escape-nudge">Escape nudge (px/s)
-                  <input id="ascii-cursor-escape-nudge" name="asciiCursorEscapeNudge" type="number" min="0" max="600" step="any" value="100" required />
-                  <small>Gives slow characters an outward speed inside the release zone. Faster characters keep their momentum. Respects maximum speed; 0 disables the nudge.</small>
-                </label>
-              </div>
-              <button class="primary-button" type="submit">Save animation settings</button>
-            </fieldset>
-            <p class="form-status" id="ascii-tuning-status" role="status" aria-live="polite"></p>
-            <p class="debug-portfolio-note">Saved settings apply to new page loads, including the private debug preview. Saving does not turn the public effect on.</p>
-          </form>
-        </section>
-
-        <section class="resume-section" aria-labelledby="resume-title">
-          <h2 id="resume-title">Update résumé</h2>
-          <p class="lede">Drop in a PDF to replace the résumé shown across the site.</p>
-        <form id="upload-form">
-          <label class="drop-zone" id="drop-zone" for="resume-file">
-            <input id="resume-file" name="resume" type="file" accept="application/pdf,.pdf" />
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 16V4M7.5 8.5 12 4l4.5 4.5M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14" />
-            </svg>
-            <strong id="drop-title">Drop your résumé here</strong>
-            <span id="drop-detail">or choose a PDF · up to 10 MB</span>
-          </label>
-
-          <div class="file-row" id="file-row" hidden>
-            <div>
-              <strong id="file-name"></strong>
-              <span id="file-size"></span>
-            </div>
-            <div class="file-actions">
-              <a
-                class="quiet-button"
-                id="preview-upload-button"
-                href="#"
-                target="_blank"
-                rel="noopener noreferrer"
-              >View uploaded résumé</a>
-              <button class="quiet-button" id="clear-file" type="button">Remove</button>
-            </div>
-          </div>
-
-          <div class="progress" id="progress" hidden aria-label="Upload progress">
-            <span id="progress-bar"></span>
-          </div>
-
-          <button class="primary-button" id="upload-button" type="submit" disabled>
-            Publish résumé
-          </button>
-          <p class="form-status" id="upload-status" role="status" aria-live="polite"></p>
-        </form>
-
-        <div class="current-file" id="current-file">
-          <div>
-            <span class="current-file-label" id="current-file-label">Current résumé</span>
-            <strong id="current-file-title">Review the PDF currently shown on your portfolio.</strong>
-            <span id="current-file-date"></span>
-          </div>
-          <a
-            class="secondary-button"
-            id="view-resume-button"
-            href="/resume/resume.pdf"
-            target="_blank"
-            rel="noopener noreferrer"
-          >View current résumé</a>
-        </div>
-        </section>
       </section>
     </main>
 
-    <script src="/admin/admin.js?v=17" defer></script>
+    <script src="/admin/admin.js?v=18" defer></script>
   </body>
 </html>
