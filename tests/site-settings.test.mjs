@@ -51,8 +51,7 @@ let transforms=0;
 globalThis.HTMLRewriter=class {
   handlers=[];
   on(selector,handler){this.handlers.push([selector,handler]);return this;}
-  transform(response){transforms++;const inserted=[];for(const [selector,handler] of this.handlers){const targets=selector==='[data-experience-gate]'?[...html.matchAll(/data-experience-gate="([^"]+)"/g)].map(([,gate])=>gate):[null];
-  for(const gate of targets)handler.element({getAttribute(key){return key==='data-experience-gate'?gate:null},setAttribute(key,value){inserted.push([key,value])},removeAttribute(key){inserted.push(['-keep',gate])},remove(){inserted.push(['-remove',gate])},append(html){inserted.push([selector,html])},prepend(html){inserted.push([selector,html])}});}return new Response(JSON.stringify(inserted),{headers:response.headers});}
+  transform(response){transforms++;const inserted=[];for(const [selector,handler] of this.handlers){handler.element({setAttribute(key,value){inserted.push([key,value])},append(html){inserted.push([selector,html])},prepend(html){inserted.push([selector,html])}});}return new Response(JSON.stringify(inserted),{headers:response.headers});}
 };
 const html=await readFile(root+'/index.html','utf8');
 assert(!/ascii/i.test(html));assert(!/ascii/i.test(await readFile(root+'/script.js','utf8')));assert(!/ascii/i.test(await readFile(root+'/styles.css','utf8')));
@@ -67,21 +66,14 @@ for(const bad of [1,'true',null]) assert.equal((await call('settings','POST',{gr
 assert.equal((await call('settings','POST',{grainMotionEnabled:true},cookie)).status,200);
 assert.equal(attr(await (await page()).text()),'on');
 await call('settings','POST',{grainMotionEnabled:false},cookie);}
-{const gates=async()=>{const result={keep:[],remove:[]};for(const [kind,gate] of JSON.parse(await (await page()).text()))if(kind==='-keep'||kind==='-remove')result[kind.slice(1)].push(gate);return result;};
-const birdseyeRoles=[...html.matchAll(/data-experience-gate="birdseye"/g)].length;
-assert.equal(birdseyeRoles,3,'the Birdseye hero line, WATonomous side line and timeline entry are gated');
-assert(/data-experience-gate="no-birdseye"[^>]*>Autonomy Software Developer <span>@ WATonomous/.test(html),'full WATonomous hero line shows only without Birdseye');
-assert(/hero-fact-secondary" data-experience-gate="birdseye"[^>]*>Autonomy team <span>@ WATonomous/.test(html),'WATonomous steps down to a side line with Birdseye');
-assert.equal(DEFAULT_SITE_SETTINGS.birdseyeExperienceEnabled,false,'Birdseye stays hidden by default');
-let state=await gates();
-assert.deepEqual(state.remove,Array(birdseyeRoles).fill('birdseye'),'hidden Birdseye lines are stripped from the page');
-assert.deepEqual(state.keep,['no-birdseye'],'full WATonomous line is served while Birdseye is off');
-for(const bad of [1,'true',null]) assert.equal((await call('settings','POST',{birdseyeExperienceEnabled:bad},cookie)).status,400);
-assert.equal((await call('settings','POST',{birdseyeExperienceEnabled:true},cookie)).status,200);
-state=await gates();
-assert.deepEqual(state.keep,Array(birdseyeRoles).fill('birdseye'),'enabled Birdseye lines are served');
-assert.deepEqual(state.remove,['no-birdseye'],'full WATonomous line is dropped once Birdseye is on');
-await call('settings','POST',{birdseyeExperienceEnabled:false},cookie);}
+// The Birdseye role is plain page content now: no gate, no switch.
+assert(!/data-experience-gate/.test(html),'no entry waits on an admin switch');
+assert(/hero-fact-role"[^>]*>AI Systems Intern <span>@ Birdseye/.test(html),'Birdseye leads the hero roles');
+assert(/hero-fact-secondary"[^>]*>Autonomy team <span>@ WATonomous/.test(html),'WATonomous is the side line');
+assert(/<p class="experience-role">AI Systems Intern<\/p>/.test(html),'Birdseye is in the timeline');
+assert.equal((await call('settings','POST',{birdseyeExperienceEnabled:true},cookie)).status,400,'the retired switch is rejected');
+{const saved=value;value=JSON.stringify({birdseyeExperienceEnabled:false});
+assert.deepEqual(await (await call('settings','GET',undefined,cookie)).json(),{...DEFAULT_SITE_SETTINGS},'a stored value from the old switch is ignored');value=saved;}
 {const inserted=JSON.parse(await (await page()).text());
 assert(!inserted.some(([key,value])=>(key==='src'||key==='href')&&/(script\.js|styles\.css)/.test(value)),'asset versions come from index.html; the middleware must not pin them');}
 assert.equal((await page('/ascii-physics.js')).status,404);assert.equal((await page('/ascii-physics.css')).status,404);
