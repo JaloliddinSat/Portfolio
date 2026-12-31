@@ -19,9 +19,9 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/closet/closet.css?v=3" />
-    <script type="module" src="/closet/theme.mjs?v=3"></script>
-    <script type="module" src="/closet/closet.js?v=3"></script>
+    <link rel="stylesheet" href="/closet/closet.css?v=4" />
+    <script type="module" src="/closet/theme.mjs?v=4"></script>
+    <script type="module" src="/closet/closet.js?v=4"></script>
   </head>
   <body>
     <main class="auth-shell" id="auth-shell">
@@ -64,12 +64,15 @@
       </header>
 
       <main>
-        <nav class="tabs" aria-label="Sections">
-          <button type="button" data-tab="items" aria-pressed="true">My clothes <span id="items-count"></span></button>
-          <button type="button" data-tab="wants" aria-pressed="false">Missing <span id="wants-count"></span></button>
-          <button type="button" data-tab="outfits" aria-pressed="false">Outfits</button>
-        </nav>
-        <ul class="grid" id="grid"></ul>
+        <div class="tab-bar">
+          <nav class="tabs" aria-label="Sections">
+            <button type="button" data-tab="items" aria-pressed="true">My clothes <span id="items-count"></span></button>
+            <button type="button" data-tab="wants" aria-pressed="false">Missing <span id="wants-count"></span></button>
+            <button type="button" data-tab="outfits" aria-pressed="false">Outfits</button>
+          </nav>
+          <button class="add-button" id="add-button" type="button">+ Add</button>
+        </div>
+        <div id="groups"></div>
         <p class="empty" id="empty" hidden></p>
         <section id="outfits" aria-label="Outfits" hidden></section>
       </main>

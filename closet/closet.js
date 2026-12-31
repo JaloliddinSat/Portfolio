@@ -1,7 +1,7 @@
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=3";
-import { averageColour } from "./colour.mjs?v=3";
-import { KINDS, kindIcon, kindOf } from "./kinds.mjs?v=3";
-import { SLOTS, explain, makeOutfit, scoreOutfit, verdict, wearable } from "./outfits.mjs?v=3";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=4";
+import { averageColour } from "./colour.mjs?v=4";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=4";
+import { SEASONS, SLOTS, explain, gaps, makeOutfit, scoreOutfit, seasonNow, seasonOf, verdict, wearable } from "./outfits.mjs?v=4";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -141,35 +141,34 @@ const brandMark = (brand, scale = 1) => {
   return mark;
 };
 
-const cardTitle = ({ name, brand }) => h("span", { className: "card-title" },
-  h("span", { className: "card-name", textContent: name }), brand ? brandMark(brand) : null);
+// The name gets a full line, with colour, type and brand together under it.
+const cardText = ({ name, brand, kind, color }) => h("span", { className: "card-text" },
+  h("span", { className: "card-name", textContent: name }),
+  h("span", { className: "card-marks" },
+    color ? swatch(color) : null,
+    kindOf(kind) ? h("span", { className: "card-kind", title: kindOf(kind).label, innerHTML: kindIcon(kind) }) : null,
+    brand ? brandMark(brand) : null));
 // Tells apart pieces that share a name where there's no picture beside them.
 const fullName = ({ name, brand }) => (brand ? `${name} (${brand})` : name);
 
 const card = (entry) => h("li", {},
-  h("button", { type: "button", className: "card", onclick: () => openEntry(entry) },
-    photo(entry),
-    h("span", { className: "card-text" },
-      entry.color ? swatch(entry.color) : null,
-      cardTitle(entry),
-      kindOf(entry.kind) ? h("span", { className: "card-kind", title: kindOf(entry.kind).label, innerHTML: kindIcon(entry.kind) }) : null)),
+  h("button", { type: "button", className: "card", onclick: () => openEntry(entry) }, photo(entry), cardText(entry)),
   tab === "wants" ? h("button", { type: "button", className: "quiet-button", textContent: "Got it", ariaLabel: `Got it: ${fullName(entry)}`, onclick: () => gotIt(entry) }) : null);
 
-const addCard = () => h("li", {},
-  h("button", { type: "button", className: "card", id: "add-button", onclick: () => openEntry() },
-    h("span", { className: "photo is-add", textContent: "+", ariaHidden: "true" }),
-    h("span", { className: "card-text" }, h("span", { className: "card-name", textContent: "Add" }))));
+const section = ({ label, entries }) => h("section", { className: "group" },
+  h("h2", { textContent: label }), h("ul", { className: "grid" }, ...entries.map(card)));
 
 const render = () => {
   const onOutfits = tab === "outfits";
   $("#items-count").textContent = closet.items.length || "";
   $("#wants-count").textContent = closet.wants.length || "";
   for (const button of document.querySelectorAll(".tabs button")) button.setAttribute("aria-pressed", String(button.dataset.tab === tab));
-  $("#grid").hidden = onOutfits;
+  $("#groups").hidden = onOutfits;
+  $("#add-button").hidden = onOutfits;
   $("#outfits").hidden = !onOutfits;
   $("#empty").hidden = onOutfits || closet[tab].length > 0;
   if (onOutfits) { renderOutfit(); return; }
-  $("#grid").replaceChildren(addCard(), ...closet[tab].map(card));
+  $("#groups").replaceChildren(...grouped(closet[tab]).map(section));
   $("#empty").textContent = tab === "items"
     ? "Nothing here yet. Copy a picture of something you own, then add it."
     : "Nothing missing. Add things you still want to buy.";
@@ -177,21 +176,22 @@ const render = () => {
 
 /* ---------- outfits ---------- */
 
-const SLOT_NAMES = { outer: "Jacket", top: "Top", bottom: "Bottoms", shoes: "Shoes" };
 const kept = {}; // slot → id of the piece to build around
 const seen = new Set();
 let worn = null; // slot → id of what is showing
-let withJacket = false;
+let season = seasonNow();
 
 const newOutfit = () => {
-  const made = makeOutfit(closet.items, { kept, layer: withJacket, seen });
+  const made = makeOutfit(closet.items, { season, kept, seen });
   worn = made && Object.fromEntries(SLOTS.map((slot) => [slot, made.pieces[slot]?.id || null]));
+  // Let go of anything the season has no place for.
+  for (const slot of SLOTS) if (worn?.[slot] !== kept[slot]) delete kept[slot];
 };
 
 // What is showing, looked up again in case a piece was edited or removed.
 const currentPieces = () => {
   if (!worn) return null;
-  const choices = wearable(closet.items);
+  const choices = wearable(closet.items, season);
   const pieces = Object.fromEntries(SLOTS.map((slot) => [slot, choices[slot].find(({ id }) => id === worn[slot]) || null]));
   return SLOTS.every((slot) => Boolean(pieces[slot]) === Boolean(worn[slot])) ? pieces : null;
 };
@@ -200,7 +200,7 @@ const pieceCard = (slot, item) => {
   const isKept = kept[slot] === item.id;
   return h("div", { className: "piece" },
     photo(item),
-    h("span", { className: "card-text" }, swatch(item.color), cardTitle(item)),
+    cardText(item),
     h("button", {
       type: "button", className: "keep-button", ariaPressed: String(isKept), textContent: isKept ? "Keeping" : "Keep",
       ariaLabel: `Keep ${fullName(item)}`,
@@ -210,8 +210,12 @@ const pieceCard = (slot, item) => {
 
 const renderOutfit = () => {
   const view = $("#outfits");
-  const choices = wearable(closet.items);
-  for (const slot of SLOTS) if (!choices[slot].some(({ id }) => id === kept[slot])) delete kept[slot];
+  const { must, nice } = gaps(closet.items, season);
+  const name = seasonOf(season).label.toLowerCase();
+  const seasons = h("div", { className: "seasons", role: "group", ariaLabel: "Season" }, ...SEASONS.map(({ id, label }) => h("button", {
+    type: "button", id: `season-${id}`, textContent: label, ariaPressed: String(id === season),
+    onclick: () => { season = id; seen.clear(); newOutfit(); render(); $(`#season-${id}`).focus(); },
+  })));
 
   // Things that can't be used yet, each a button that opens it.
   const unready = closet.items.filter((item) => !kindOf(item.kind) || (kindOf(item.kind).slot && !item.color));
@@ -219,9 +223,9 @@ const renderOutfit = () => {
     h("p", { textContent: "These need a type or a colour before they can be in an outfit:" }),
     h("div", {}, ...unready.map((item) => h("button", { type: "button", className: "quiet-button", textContent: fullName(item), onclick: () => openEntry(item) })))) : null;
 
-  if (!choices.top.length || !choices.bottom.length) {
-    const missing = [!choices.top.length && "a top", !choices.bottom.length && "pants or shorts"].filter(Boolean).join(" and ");
-    view.replaceChildren(h("p", { className: "empty", textContent: `Add ${missing} to My clothes to make an outfit.` }), ...(fix ? [fix] : []));
+  if (must.length) {
+    view.replaceChildren(h("div", { className: "outfit-bar" }, seasons),
+      h("p", { className: "empty", textContent: `Add ${must.join(" and ")} to My clothes to make a ${name} outfit.` }), ...(fix ? [fix] : []));
     return;
   }
 
@@ -230,20 +234,17 @@ const renderOutfit = () => {
   const shown = SLOTS.filter((slot) => pieces[slot]);
   const score = scoreOutfit(pieces);
   const again = h("button", { type: "button", className: "primary-button", id: "new-outfit", textContent: "New outfit", onclick: () => { newOutfit(); render(); $("#new-outfit").focus(); } });
-  const jacket = choices.outer.length ? h("label", { className: "check" },
-    h("input", { type: "checkbox", checked: withJacket, onchange: (event) => { withJacket = event.target.checked; if (!withJacket) delete kept.outer; seen.clear(); newOutfit(); render(); } }),
-    "With a jacket") : null;
+  const outfit = h("div", { className: "outfit" }, ...shown.map((slot) => pieceCard(slot, pieces[slot])));
+  outfit.dataset.pieces = shown.length;
 
   view.replaceChildren(
-    h("div", { className: "outfit-bar" }, again, jacket),
-    h("div", { className: "outfit" },
-      ...shown.map((slot) => pieceCard(slot, pieces[slot])),
-      h("div", { className: "match" },
-        h("div", { className: "palette", ariaHidden: "true" }, ...shown.map((slot) => swatch(pieces[slot].color))),
-        h("strong", { textContent: verdict(score) }),
-        h("span", { className: "match-score", textContent: `${score} out of 100` }),
-        h("p", { textContent: explain(pieces) }),
-        choices.shoes.length ? null : h("p", { textContent: "Add shoes to My clothes to finish the look." }))),
+    h("div", { className: "outfit-bar" }, seasons, again),
+    h("div", { className: "match" },
+      h("div", { className: "palette", ariaHidden: "true" }, ...shown.map((slot) => swatch(pieces[slot].color))),
+      h("p", {}, h("strong", { textContent: verdict(score) }), h("span", { className: "match-score", textContent: `${score} out of 100` })),
+      h("p", { textContent: explain(pieces) })),
+    outfit,
+    ...(nice.length ? [h("p", { className: "gap-note", textContent: `Add ${new Intl.ListFormat("en").format(nice)} to My clothes for a full ${name} outfit.` })] : []),
     ...(fix ? [fix] : []));
 };
 
@@ -469,6 +470,7 @@ $("#item-form").addEventListener("submit", async (event) => {
 $("#item-close").addEventListener("click", () => dialog.close());
 dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
 $("#item-remove").addEventListener("click", () => { dialog.close(); remove(editing.entry); });
+$("#add-button").addEventListener("click", () => openEntry());
 for (const button of document.querySelectorAll(".tabs button")) {
   button.addEventListener("click", () => { tab = button.dataset.tab; render(); });
 }

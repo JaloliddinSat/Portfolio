@@ -138,7 +138,8 @@ admin sign-in. Each is a name and a pasted picture.
   used for a day.
 
 - `closet/kinds.mjs` lists the types a piece can be, their icons, and which part
-  of an outfit each fills (hats, belts and bags fill none).
+  of an outfit each fills (hats, belts and bags fill none). It also sorts the lists
+  into sections: Tops, Jackets, Bottoms, Shoes and Extras.
 - `closet/colour.mjs` finds a piece's colour: the average, in CIELAB, of the
   middle half of its picture. The plain background is traced in from the edges and
   left out. The colour is saved with the piece and can be changed by hand.
@@ -158,14 +159,29 @@ their owners' trademarks and only label the clothes here.
 
 ### How outfits are picked
 
-`closet/outfits.mjs` takes a random top and scores it with every pair of bottoms
-and shoes, then picks one of the best. A pair of colours is scored on hue (closer
+The season decides the layers and the types allowed (`SEASONS` in
+`closet/outfits.mjs`). It starts on the current one, north of the equator:
+
+| Season | Layers | Left out |
+| --- | --- | --- |
+| Winter | jacket or coat, sweater or hoodie, shirt | shorts, sandals |
+| Spring | shirt with a sweater, a hoodie or a jacket | coats, shorts, sandals |
+| Summer | shirt | long sleeves, sweatpants, boots |
+| Fall | sweater or hoodie over a shirt, sometimes with a jacket or coat | shorts, sandals |
+
+Winter leans towards coats and boots, and summer towards shorts, when the colours
+are about as good. If a layer is missing from the closet, it wears the rest and
+says what to add. These season rules are my own judgement.
+
+It takes a random piece for the layer that shows (sweater, hoodie or shirt), adds
+the rest one at a time keeping the best combinations, then picks one of the best.
+A shirt under a sweater or hoodie barely shows, so its colour counts for little. A pair of colours is scored on hue (closer
 is better, and it matters less when either is neutral) and on light/dark contrast;
 neighbouring pieces weigh more. All one colour, several loud colours, and near
 misses such as navy with black lose points. The one rule that isn't colour: dress
 shoes with a hoodie, sweatpants or shorts.
 
-The rules come from these. The weights are my own reading of them, not measured:
+The colour rules come from these. The weights are my own reading of them, not measured:
 
 - [Gray et al. 2014](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0102772):
   outfits rate as most fashionable when their colours match moderately, for both
