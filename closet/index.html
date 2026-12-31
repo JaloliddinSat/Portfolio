@@ -19,9 +19,9 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/closet/closet.css?v=2" />
-    <script type="module" src="/closet/theme.mjs?v=2"></script>
-    <script type="module" src="/closet/closet.js?v=2"></script>
+    <link rel="stylesheet" href="/closet/closet.css?v=3" />
+    <script type="module" src="/closet/theme.mjs?v=3"></script>
+    <script type="module" src="/closet/closet.js?v=3"></script>
   </head>
   <body>
     <main class="auth-shell" id="auth-shell">
@@ -91,6 +91,9 @@
           <input id="item-name" maxlength="80" placeholder="Name it" aria-label="Name" enterkeyhint="done" required />
         </div>
         <p class="hint" id="colour-hint" hidden>The square is the picture’s colour. Tap it if it’s wrong.</p>
+        <input id="item-brand" maxlength="40" placeholder="Brand (optional)" aria-label="Brand" enterkeyhint="done" autocapitalize="words" />
+        <div class="brands" id="item-brands" role="group" aria-label="Brands"></div>
+        <p class="hint" id="brand-hint" hidden>No logo for this one, so its name will show instead.</p>
         <div class="kinds" id="item-kinds" role="group" aria-label="Type"></div>
         <footer>
           <p class="form-status" id="item-message" role="status" aria-live="polite"></p>

@@ -7,8 +7,8 @@
 //  - Neutrals (black, white, grey, navy, denim, brown, beige, olive) go with
 //    anything, so one real colour plus neutrals is the easy win.
 //  - Near misses, like navy with black, look like a mistake.
-import { colourName, distance, hueGap, read } from "./colour.mjs?v=2";
-import { kindOf } from "./kinds.mjs?v=2";
+import { colourName, distance, hueGap, read } from "./colour.mjs?v=3";
+import { kindOf } from "./kinds.mjs?v=3";
 
 export const SLOTS = ["outer", "top", "bottom", "shoes"];
 const slotOf = (item) => kindOf(item.kind)?.slot || null;

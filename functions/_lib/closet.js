@@ -41,7 +41,9 @@ const cleanList = (list, label, ids) => {
     if (kind !== null && (typeof kind !== "string" || !/^[a-z]{1,20}$/.test(kind))) fail(`The type of ${name} is not valid.`);
     const color = entry.color ?? null;
     if (color !== null && (typeof color !== "string" || !/^#[0-9a-f]{6}$/.test(color))) fail(`The colour of ${name} is not valid.`);
-    return { id: entry.id, name, image, kind, color };
+    const brand = entry.brand ?? null;
+    if (brand !== null && (typeof brand !== "string" || !brand.trim() || brand.length > 40)) fail(`The brand of ${name} needs to be at most 40 characters.`);
+    return { id: entry.id, name, image, kind, color, brand: brand && brand.trim() };
   });
 };
 

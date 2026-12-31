@@ -1,6 +1,7 @@
-import { averageColour } from "./colour.mjs?v=2";
-import { KINDS, kindIcon, kindOf } from "./kinds.mjs?v=2";
-import { SLOTS, explain, makeOutfit, scoreOutfit, verdict, wearable } from "./outfits.mjs?v=2";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=3";
+import { averageColour } from "./colour.mjs?v=3";
+import { KINDS, kindIcon, kindOf } from "./kinds.mjs?v=3";
+import { SLOTS, explain, makeOutfit, scoreOutfit, verdict, wearable } from "./outfits.mjs?v=3";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -10,13 +11,14 @@ const loginView = $("#login-view");
 const saveStatus = $("#save-status");
 const dialog = $("#item-dialog");
 const nameInput = $("#item-name");
+const brandInput = $("#item-brand");
 const itemMessage = $("#item-message");
 
 const MAX_PICTURE_SIDE = 900;
 const onPhone = matchMedia("(hover: none)").matches;
 const pasteKeys = /Mac/.test(navigator.platform) ? "⌘V" : "Ctrl+V";
 
-let closet = null; // { items, wants }, each entry { id, name, image, kind, color }
+let closet = null; // { items, wants }, each entry { id, name, image, kind, color, brand }
 let tab = "items";
 let dirty = false;
 let saving = null;
@@ -127,14 +129,31 @@ const swatch = (color) => {
   return square;
 };
 
+/** A brand's logo in the text colour, or its name when there's no logo for it. */
+const brandMark = (brand, scale = 1) => {
+  const known = findBrand(brand);
+  if (!known?.ratio) return h("span", { className: "brand-text", textContent: known?.label || brand });
+  const { width, height } = logoSize(known.ratio, scale);
+  const mark = h("span", { className: "brand-logo", role: "img", ariaLabel: known.label, title: known.label });
+  mark.style.width = `${width}px`;
+  mark.style.height = `${height}px`;
+  mark.style.setProperty("--logo", `url("/assets/brands/${known.key}.svg")`);
+  return mark;
+};
+
+const cardTitle = ({ name, brand }) => h("span", { className: "card-title" },
+  h("span", { className: "card-name", textContent: name }), brand ? brandMark(brand) : null);
+// Tells apart pieces that share a name where there's no picture beside them.
+const fullName = ({ name, brand }) => (brand ? `${name} (${brand})` : name);
+
 const card = (entry) => h("li", {},
   h("button", { type: "button", className: "card", onclick: () => openEntry(entry) },
     photo(entry),
     h("span", { className: "card-text" },
       entry.color ? swatch(entry.color) : null,
-      h("span", { className: "card-name", textContent: entry.name }),
+      cardTitle(entry),
       kindOf(entry.kind) ? h("span", { className: "card-kind", title: kindOf(entry.kind).label, innerHTML: kindIcon(entry.kind) }) : null)),
-  tab === "wants" ? h("button", { type: "button", className: "quiet-button", textContent: "Got it", ariaLabel: `Got it: ${entry.name}`, onclick: () => gotIt(entry) }) : null);
+  tab === "wants" ? h("button", { type: "button", className: "quiet-button", textContent: "Got it", ariaLabel: `Got it: ${fullName(entry)}`, onclick: () => gotIt(entry) }) : null);
 
 const addCard = () => h("li", {},
   h("button", { type: "button", className: "card", id: "add-button", onclick: () => openEntry() },
@@ -181,10 +200,10 @@ const pieceCard = (slot, item) => {
   const isKept = kept[slot] === item.id;
   return h("div", { className: "piece" },
     photo(item),
-    h("span", { className: "card-text" }, swatch(item.color), h("span", { className: "card-name", textContent: item.name })),
+    h("span", { className: "card-text" }, swatch(item.color), cardTitle(item)),
     h("button", {
       type: "button", className: "keep-button", ariaPressed: String(isKept), textContent: isKept ? "Keeping" : "Keep",
-      ariaLabel: `Keep ${item.name}`,
+      ariaLabel: `Keep ${fullName(item)}`,
       onclick: () => { if (isKept) delete kept[slot]; else kept[slot] = item.id; seen.clear(); render(); },
     }));
 };
@@ -198,7 +217,7 @@ const renderOutfit = () => {
   const unready = closet.items.filter((item) => !kindOf(item.kind) || (kindOf(item.kind).slot && !item.color));
   const fix = unready.length ? h("div", { className: "unready" },
     h("p", { textContent: "These need a type or a colour before they can be in an outfit:" }),
-    h("div", {}, ...unready.map((item) => h("button", { type: "button", className: "quiet-button", textContent: item.name, onclick: () => openEntry(item) })))) : null;
+    h("div", {}, ...unready.map((item) => h("button", { type: "button", className: "quiet-button", textContent: fullName(item), onclick: () => openEntry(item) })))) : null;
 
   if (!choices.top.length || !choices.bottom.length) {
     const missing = [!choices.top.length && "a top", !choices.bottom.length && "pants or shorts"].filter(Boolean).join(" and ");
@@ -320,20 +339,44 @@ $("#item-kinds").append(...KINDS.map((kind) => {
 }));
 $("#item-colour").addEventListener("input", (event) => { editing.color = event.target.value; drawChoices(); });
 
+// The row of logos: brands already in the closet first, narrowed by what's typed.
+const drawBrands = (typed = "") => {
+  const owned = [...closet.items, ...closet.wants].map(({ brand }) => brand).filter(Boolean);
+  const brands = brandsFor(owned, typed);
+  $("#item-brands").replaceChildren(...brands.map(({ label }) => {
+    const button = h("button", { type: "button", ariaLabel: label, title: label, onclick: () => {
+      brandInput.value = button.getAttribute("aria-pressed") === "true" ? "" : label;
+      markBrand();
+    } }, brandMark(label, 1.3));
+    return button;
+  }));
+  $("#item-brands").hidden = !brands.length;
+  $("#item-brands").scrollLeft = 0;
+  $("#brand-hint").hidden = brands.length > 0;
+  markBrand();
+};
+const markBrand = () => {
+  const label = findBrand(brandInput.value)?.label || brandInput.value.trim();
+  for (const button of $("#item-brands").children) button.setAttribute("aria-pressed", String(button.title === label));
+};
+brandInput.addEventListener("input", () => drawBrands(brandInput.value));
+
 const openEntry = (entry = null) => {
   if (editing?.preview) URL.revokeObjectURL(editing.preview);
   if (!entry && tab === "outfits") { tab = "items"; render(); }
-  editing = { entry, key: tab, image: entry?.image || null, picture: null, preview: "", kind: entry?.kind || null, color: entry?.color || null };
+  editing = { entry, key: tab === "wants" ? "wants" : "items", image: entry?.image || null, picture: null, preview: "", kind: entry?.kind || null, color: entry?.color || null };
   $("#item-heading").textContent = entry ? "Edit" : tab === "items" ? "Add to my clothes" : "Add to missing";
   $("#paste-help").textContent = onPhone
     ? "Hold down on a picture online, tap Copy, then tap here."
     : `Right-click a picture online, choose Copy image, then press ${pasteKeys}.`;
   $("#item-remove").hidden = !entry;
   nameInput.value = entry?.name || "";
+  brandInput.value = entry?.brand || "";
   showMessage("");
   drawPicture();
   drawChoices();
   dialog.showModal();
+  drawBrands();
   $("#item-form").scrollTop = 0;
 };
 
@@ -399,6 +442,7 @@ $("#item-form").addEventListener("submit", async (event) => {
   const name = nameInput.value.trim();
   if (!name) { showMessage("Give it a name."); return; }
   if (!editing.kind) { showMessage("Pick what it is."); return; }
+  const brand = findBrand(brandInput.value)?.label || brandInput.value.trim() || null;
   const current = editing;
   const button = $("#item-save");
   button.disabled = true;
@@ -408,7 +452,7 @@ $("#item-form").addEventListener("submit", async (event) => {
       current.image = (await request("closet/images", { method: "POST", body: current.picture })).image;
       current.picture = null;
     }
-    const next = { id: current.entry?.id || crypto.randomUUID(), name, image: current.image, kind: current.kind, color: current.color };
+    const next = { id: current.entry?.id || crypto.randomUUID(), name, image: current.image, kind: current.kind, color: current.color, brand };
     const key = current.entry ? listOf(current.entry) : current.key;
     if (current.entry && key) closet[key] = closet[key].map((entry) => (entry.id === next.id ? next : entry));
     else closet[key || current.key].unshift(next);

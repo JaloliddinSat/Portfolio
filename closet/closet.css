@@ -159,6 +159,10 @@ html.theme-fading, html.theme-fading * {
 .kind-icon { display: block; width: 100%; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
 .card-kind { flex: 0 0 20px; margin-left: auto; color: var(--muted); }
 .card-name { font-size: 0.9375rem; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
+.card-title { display: grid; gap: 7px; justify-items: start; min-width: 0; }
+.brand-logo { display: block; background: currentColor; -webkit-mask: var(--logo) center / contain no-repeat; mask: var(--logo) center / contain no-repeat; }
+.brand-text { max-width: 100%; overflow: hidden; font-size: 0.75rem; font-weight: 500; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.card-title .brand-logo, .card-title .brand-text { color: var(--muted); }
 .grid .quiet-button { width: 100%; margin-top: 10px; }
 
 /* ---------- outfits ---------- */
@@ -168,7 +172,7 @@ html.theme-fading, html.theme-fading * {
 .check { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 0.9375rem; font-weight: 500; cursor: pointer; }
 .check input { width: 20px; min-height: 0; height: 20px; margin: 0; accent-color: var(--text); }
 .outfit { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 12px; margin-top: 20px; }
-.piece { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.piece { display: grid; grid-template-rows: auto 1fr auto; gap: 10px; min-width: 0; }
 .keep-button { min-height: 40px; border: 1px solid var(--line-strong); border-radius: 10px; background: transparent; font-size: 0.875rem; font-weight: 600; }
 .keep-button:hover { background: var(--surface-raised); }
 .keep-button[aria-pressed="true"] { border-color: transparent; color: var(--button-text); background: var(--button); }
@@ -198,7 +202,7 @@ html.theme-fading, html.theme-fading * {
   box-shadow: var(--shadow);
 }
 .sheet::backdrop { background: rgba(0, 0, 0, 0.5); }
-.sheet form { display: grid; gap: 12px; max-height: calc(100dvh - 26px); padding: 20px 20px 0; overflow-y: auto; }
+.sheet form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-height: calc(100dvh - 26px); padding: 20px 20px 0; overflow-y: auto; }
 .sheet header { display: flex; align-items: center; justify-content: space-between; }
 .sheet h2 { font-size: 1.2rem; letter-spacing: -0.03em; }
 .close-button { width: 40px; height: 40px; margin: -6px -8px -6px 0; border: 0; border-radius: 10px; color: var(--muted); background: transparent; font-size: 1.4rem; line-height: 1; }
@@ -225,6 +229,13 @@ html.theme-fading, html.theme-fading * {
 .colour-field.is-unset { border-style: dashed; }
 .colour-field.is-unset input { opacity: 0; }
 .hint { color: var(--muted); font-size: 0.8125rem; line-height: 1.4; }
+
+.brands { display: flex; gap: 6px; margin: 0 -20px; padding: 2px 20px; overflow-x: auto; scrollbar-width: none; }
+.brands::-webkit-scrollbar { display: none; }
+.brands button { display: grid; flex: none; min-width: 48px; height: 44px; padding: 0 12px; border: 1px solid transparent; border-radius: 12px; color: var(--muted); background: var(--surface-raised); place-items: center; }
+.brands button:hover { color: var(--text); }
+.brands button[aria-pressed="true"] { border-color: var(--text); color: var(--text); }
+.brands .brand-text { font-size: 0.8125rem; }
 
 .kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .kinds button { display: grid; gap: 5px; justify-items: center; min-width: 0; padding: 9px 2px 8px; border: 1px solid transparent; border-radius: 12px; color: var(--muted); background: var(--surface-raised); font-size: 0.75rem; font-weight: 500; }

@@ -142,7 +142,19 @@ admin sign-in. Each is a name and a pasted picture.
 - `closet/colour.mjs` finds a piece's colour: the average, in CIELAB, of the
   middle half of its picture. The plain background is traced in from the edges and
   left out. The colour is saved with the piece and can be changed by hand.
+- `closet/brands.mjs` lists the brands offered when adding a piece. A typed brand
+  is saved as text, and shows its logo if it's on the list. To add a logo, put a
+  one-colour SVG, cropped tight, in `assets/brands/` and list it with its width
+  divided by its height.
 - `closet/theme.mjs` is the main page's theme switch and blinking favicon.
+
+The logos are cropped and drawn in one colour. H&M, Uniqlo, Zara, Nike, Adidas,
+Jordan, New Balance, Puma, Under Armour, The North Face, Reebok, Fila and Dior come
+from [Simple Icons](https://simpleicons.org) 16.42.0 (CC0). The rest come from
+Wikimedia Commons, marked public domain or CC0, except
+[Gap](https://commons.wikimedia.org/wiki/File:GAP_Logo.svg) (Gap Inc.,
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0)). They are still
+their owners' trademarks and only label the clothes here.
 
 ### How outfits are picked
 
@@ -171,7 +183,8 @@ The rules come from these. The weights are my own reading of them, not measured:
 Browsers keep these files for hours, so raise every `?v=` in `closet/` together
 when any of them changes.
 
-Tests: `node tests/closet.test.mjs` and `node tests/closet-outfits.test.mjs`.
+Tests: `node tests/closet.test.mjs`, `node tests/closet-brands.test.mjs` and
+`node tests/closet-outfits.test.mjs`.
 
 ## Testing the private pages
 

@@ -8,8 +8,8 @@ const { onRequest: admin } = await load('functions/api/admin/[[path]].js');
 const imageA = '11111111-1111-4111-8111-111111111111';
 const imageB = '22222222-2222-4222-8222-222222222222';
 const closet = {
-  items: [{ id: 'a', name: 'Grey jeans', image: imageA, kind: 'jeans', color: '#8c8f93' }],
-  wants: [{ id: 'b', name: 'Black boots', image: null, kind: null, color: null }],
+  items: [{ id: 'a', name: 'Grey jeans', image: imageA, kind: 'jeans', color: '#8c8f93', brand: 'H&M' }],
+  wants: [{ id: 'b', name: 'Black boots', image: null, kind: null, color: null, brand: null }],
 };
 
 // Validation
@@ -19,11 +19,12 @@ for (const bad of [
   null, [], {}, { items: [], wants: 'x' }, withItem({ id: 'bad id!' }), withItem({ name: '  ' }), withItem({ name: 'x'.repeat(81) }),
   withItem({ image: '../resume/resume.pdf' }), withItem({ image: 'https://example.com/a.jpg' }), withItem({ image: 5 }),
   withItem({ kind: '<svg>' }), withItem({ color: 'red' }), withItem({ color: 'url(x)' }), withItem({ color: '#FFF' }),
+  withItem({ brand: 5 }), withItem({ brand: '  ' }), withItem({ brand: 'x'.repeat(41) }),
   { items: [closet.items[0]], wants: [closet.items[0]] },
 ]) assert.throws(() => validateCloset(bad), undefined, JSON.stringify(bad));
 
-// Things saved before types and colours existed still load
-assert.deepEqual(validateCloset({ items: [{ id: 'a', name: 'Old', image: null }], wants: [] }).items[0], { id: 'a', name: 'Old', image: null, kind: null, color: null });
+// Things saved before types, colours and brands existed still load
+assert.deepEqual(validateCloset({ items: [{ id: 'a', name: 'Old', image: null }], wants: [] }).items[0], { id: 'a', name: 'Old', image: null, kind: null, color: null, brand: null });
 
 // Pictures are recognised by their bytes, not by what they claim to be
 const bytes = (...parts) => new Uint8Array(parts.flatMap((part) => (typeof part === 'string' ? [...part].map((c) => c.charCodeAt(0)) : part))).buffer;
