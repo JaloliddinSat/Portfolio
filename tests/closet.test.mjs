@@ -8,8 +8,8 @@ const { onRequest: admin } = await load('functions/api/admin/[[path]].js');
 const imageA = '11111111-1111-4111-8111-111111111111';
 const imageB = '22222222-2222-4222-8222-222222222222';
 const closet = {
-  items: [{ id: 'a', name: 'Grey jeans', image: imageA }],
-  wants: [{ id: 'b', name: 'Black boots', image: null }],
+  items: [{ id: 'a', name: 'Grey jeans', image: imageA, kind: 'jeans', color: '#8c8f93' }],
+  wants: [{ id: 'b', name: 'Black boots', image: null, kind: null, color: null }],
 };
 
 // Validation
@@ -18,8 +18,12 @@ const withItem = (change) => ({ items: [{ ...closet.items[0], ...change }], want
 for (const bad of [
   null, [], {}, { items: [], wants: 'x' }, withItem({ id: 'bad id!' }), withItem({ name: '  ' }), withItem({ name: 'x'.repeat(81) }),
   withItem({ image: '../resume/resume.pdf' }), withItem({ image: 'https://example.com/a.jpg' }), withItem({ image: 5 }),
+  withItem({ kind: '<svg>' }), withItem({ color: 'red' }), withItem({ color: 'url(x)' }), withItem({ color: '#FFF' }),
   { items: [closet.items[0]], wants: [closet.items[0]] },
 ]) assert.throws(() => validateCloset(bad), undefined, JSON.stringify(bad));
+
+// Things saved before types and colours existed still load
+assert.deepEqual(validateCloset({ items: [{ id: 'a', name: 'Old', image: null }], wants: [] }).items[0], { id: 'a', name: 'Old', image: null, kind: null, color: null });
 
 // Pictures are recognised by their bytes, not by what they claim to be
 const bytes = (...parts) => new Uint8Array(parts.flatMap((part) => (typeof part === 'string' ? [...part].map((c) => c.charCodeAt(0)) : part))).buffer;
@@ -82,7 +86,7 @@ assert.deepEqual(await picture.arrayBuffer(), webp);
 assert.equal((await call('closet/images/..%2F..%2Fresume', 'GET', undefined, cookie)).status, 404);
 assert.equal((await call(`closet/images/${imageB}`, 'GET', undefined, cookie)).status, 404);
 
-const mine = { items: [{ id: 'a', name: 'Grey jeans', image }], wants: closet.wants };
+const mine = { items: [{ ...closet.items[0], image }], wants: closet.wants };
 assert.equal((await call('closet', 'POST', mine, cookie)).status, 200);
 assert.deepEqual((await (await call('closet', 'GET', undefined, cookie)).json()).closet, { version: 1, ...mine });
 assert.ok(store.has(CLOSET_KEY) && store.has(CLOSET_IMAGE_PREFIX + image));

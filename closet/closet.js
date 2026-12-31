@@ -1,3 +1,7 @@
+import { averageColour } from "./colour.mjs?v=2";
+import { KINDS, kindIcon, kindOf } from "./kinds.mjs?v=2";
+import { SLOTS, explain, makeOutfit, scoreOutfit, verdict, wearable } from "./outfits.mjs?v=2";
+
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
 const authShell = $("#auth-shell");
@@ -12,7 +16,7 @@ const MAX_PICTURE_SIDE = 900;
 const onPhone = matchMedia("(hover: none)").matches;
 const pasteKeys = /Mac/.test(navigator.platform) ? "⌘V" : "Ctrl+V";
 
-let closet = null; // { items, wants }, each entry { id, name, image }
+let closet = null; // { items, wants }, each entry { id, name, image, kind, color }
 let tab = "items";
 let dirty = false;
 let saving = null;
@@ -113,23 +117,115 @@ const gotIt = (entry) => {
   });
 };
 
+const photo = (entry) => (entry.image
+  ? h("span", { className: "photo" }, h("img", { src: imageUrl(entry.image), alt: "", loading: "lazy" }))
+  : h("span", { className: "photo is-blank", textContent: "No picture" }));
+
+const swatch = (color) => {
+  const square = h("span", { className: "swatch" });
+  square.style.background = color;
+  return square;
+};
+
 const card = (entry) => h("li", {},
   h("button", { type: "button", className: "card", onclick: () => openEntry(entry) },
-    entry.image
-      ? h("span", { className: "photo" }, h("img", { src: imageUrl(entry.image), alt: "", loading: "lazy" }))
-      : h("span", { className: "photo is-blank", textContent: "No picture" }),
-    h("span", { className: "card-name", textContent: entry.name })),
+    photo(entry),
+    h("span", { className: "card-text" },
+      entry.color ? swatch(entry.color) : null,
+      h("span", { className: "card-name", textContent: entry.name }),
+      kindOf(entry.kind) ? h("span", { className: "card-kind", title: kindOf(entry.kind).label, innerHTML: kindIcon(entry.kind) }) : null)),
   tab === "wants" ? h("button", { type: "button", className: "quiet-button", textContent: "Got it", ariaLabel: `Got it: ${entry.name}`, onclick: () => gotIt(entry) }) : null);
 
+const addCard = () => h("li", {},
+  h("button", { type: "button", className: "card", id: "add-button", onclick: () => openEntry() },
+    h("span", { className: "photo is-add", textContent: "+", ariaHidden: "true" }),
+    h("span", { className: "card-text" }, h("span", { className: "card-name", textContent: "Add" }))));
+
 const render = () => {
+  const onOutfits = tab === "outfits";
   $("#items-count").textContent = closet.items.length || "";
   $("#wants-count").textContent = closet.wants.length || "";
   for (const button of document.querySelectorAll(".tabs button")) button.setAttribute("aria-pressed", String(button.dataset.tab === tab));
-  $("#grid").replaceChildren(...closet[tab].map(card));
-  $("#empty").hidden = closet[tab].length > 0;
+  $("#grid").hidden = onOutfits;
+  $("#outfits").hidden = !onOutfits;
+  $("#empty").hidden = onOutfits || closet[tab].length > 0;
+  if (onOutfits) { renderOutfit(); return; }
+  $("#grid").replaceChildren(addCard(), ...closet[tab].map(card));
   $("#empty").textContent = tab === "items"
     ? "Nothing here yet. Copy a picture of something you own, then add it."
     : "Nothing missing. Add things you still want to buy.";
+};
+
+/* ---------- outfits ---------- */
+
+const SLOT_NAMES = { outer: "Jacket", top: "Top", bottom: "Bottoms", shoes: "Shoes" };
+const kept = {}; // slot → id of the piece to build around
+const seen = new Set();
+let worn = null; // slot → id of what is showing
+let withJacket = false;
+
+const newOutfit = () => {
+  const made = makeOutfit(closet.items, { kept, layer: withJacket, seen });
+  worn = made && Object.fromEntries(SLOTS.map((slot) => [slot, made.pieces[slot]?.id || null]));
+};
+
+// What is showing, looked up again in case a piece was edited or removed.
+const currentPieces = () => {
+  if (!worn) return null;
+  const choices = wearable(closet.items);
+  const pieces = Object.fromEntries(SLOTS.map((slot) => [slot, choices[slot].find(({ id }) => id === worn[slot]) || null]));
+  return SLOTS.every((slot) => Boolean(pieces[slot]) === Boolean(worn[slot])) ? pieces : null;
+};
+
+const pieceCard = (slot, item) => {
+  const isKept = kept[slot] === item.id;
+  return h("div", { className: "piece" },
+    photo(item),
+    h("span", { className: "card-text" }, swatch(item.color), h("span", { className: "card-name", textContent: item.name })),
+    h("button", {
+      type: "button", className: "keep-button", ariaPressed: String(isKept), textContent: isKept ? "Keeping" : "Keep",
+      ariaLabel: `Keep ${item.name}`,
+      onclick: () => { if (isKept) delete kept[slot]; else kept[slot] = item.id; seen.clear(); render(); },
+    }));
+};
+
+const renderOutfit = () => {
+  const view = $("#outfits");
+  const choices = wearable(closet.items);
+  for (const slot of SLOTS) if (!choices[slot].some(({ id }) => id === kept[slot])) delete kept[slot];
+
+  // Things that can't be used yet, each a button that opens it.
+  const unready = closet.items.filter((item) => !kindOf(item.kind) || (kindOf(item.kind).slot && !item.color));
+  const fix = unready.length ? h("div", { className: "unready" },
+    h("p", { textContent: "These need a type or a colour before they can be in an outfit:" }),
+    h("div", {}, ...unready.map((item) => h("button", { type: "button", className: "quiet-button", textContent: item.name, onclick: () => openEntry(item) })))) : null;
+
+  if (!choices.top.length || !choices.bottom.length) {
+    const missing = [!choices.top.length && "a top", !choices.bottom.length && "pants or shorts"].filter(Boolean).join(" and ");
+    view.replaceChildren(h("p", { className: "empty", textContent: `Add ${missing} to My clothes to make an outfit.` }), ...(fix ? [fix] : []));
+    return;
+  }
+
+  if (!currentPieces()) newOutfit();
+  const pieces = currentPieces();
+  const shown = SLOTS.filter((slot) => pieces[slot]);
+  const score = scoreOutfit(pieces);
+  const again = h("button", { type: "button", className: "primary-button", id: "new-outfit", textContent: "New outfit", onclick: () => { newOutfit(); render(); $("#new-outfit").focus(); } });
+  const jacket = choices.outer.length ? h("label", { className: "check" },
+    h("input", { type: "checkbox", checked: withJacket, onchange: (event) => { withJacket = event.target.checked; if (!withJacket) delete kept.outer; seen.clear(); newOutfit(); render(); } }),
+    "With a jacket") : null;
+
+  view.replaceChildren(
+    h("div", { className: "outfit-bar" }, again, jacket),
+    h("div", { className: "outfit" },
+      ...shown.map((slot) => pieceCard(slot, pieces[slot])),
+      h("div", { className: "match" },
+        h("div", { className: "palette", ariaHidden: "true" }, ...shown.map((slot) => swatch(pieces[slot].color))),
+        h("strong", { textContent: verdict(score) }),
+        h("span", { className: "match-score", textContent: `${score} out of 100` }),
+        h("p", { textContent: explain(pieces) }),
+        choices.shoes.length ? null : h("p", { textContent: "Add shoes to My clothes to finish the look." }))),
+    ...(fix ? [fix] : []));
 };
 
 /* ---------- pictures ---------- */
@@ -158,12 +254,41 @@ const shrink = async (blob) => {
   }
 };
 
+/** The average colour of the middle of a picture, or null if it can't be read. */
+const pictureColour = async (source) => {
+  try {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    const scale = 120 / Math.max(image.naturalWidth, image.naturalHeight);
+    const width = Math.max(8, Math.round(image.naturalWidth * scale));
+    const height = Math.max(8, Math.round(image.naturalHeight * scale));
+    const context = h("canvas", { width, height }).getContext("2d", { willReadFrequently: true });
+    context.imageSmoothingQuality = "high";
+    context.drawImage(image, 0, 0, width, height);
+    return averageColour(context.getImageData(0, 0, width, height).data, width, height);
+  } catch {
+    return null;
+  }
+};
+
+// Things added before colours existed get theirs the first time they load.
+const fillColours = async () => {
+  const found = new Map();
+  for (const { id, image, color } of [...closet.items, ...closet.wants]) {
+    if (image && !color) found.set(id, await pictureColour(imageUrl(image)));
+  }
+  if (!closet || ![...found.values()].some(Boolean)) return;
+  for (const key of ["items", "wants"]) closet[key] = closet[key].map((entry) => (entry.color ? entry : { ...entry, color: found.get(entry.id) || null }));
+  changed();
+};
+
 const LINK_HELP = "That copied a link, not the picture. Go back and choose Copy image.";
 const NO_PICTURE = "There’s no picture copied yet. Copy one, then paste it here.";
 
 /* ---------- add and edit ---------- */
 
-let editing = null; // { entry (null when adding), key, image, picture, preview }
+let editing = null; // { entry (null when adding), key, image, picture, preview, kind, color }
 
 const showMessage = (text, state = "error") => {
   itemMessage.textContent = text;
@@ -180,9 +305,25 @@ const drawPicture = () => {
   $("#paste-button").setAttribute("aria-label", source ? "Paste a different picture" : "Paste a picture");
 };
 
+const drawChoices = () => {
+  for (const button of document.querySelectorAll("#item-kinds button")) button.setAttribute("aria-pressed", String(button.dataset.kind === editing.kind));
+  $("#colour-field").classList.toggle("is-unset", !editing.color);
+  $("#item-colour").value = editing.color || "#888888";
+  $("#colour-hint").hidden = !editing.color;
+};
+
+$("#item-kinds").append(...KINDS.map((kind) => {
+  const button = h("button", { type: "button", onclick: () => { editing.kind = kind.id; showMessage(""); drawChoices(); } },
+    h("span", { innerHTML: kindIcon(kind.id) }), h("span", { textContent: kind.label }));
+  button.dataset.kind = kind.id;
+  return button;
+}));
+$("#item-colour").addEventListener("input", (event) => { editing.color = event.target.value; drawChoices(); });
+
 const openEntry = (entry = null) => {
   if (editing?.preview) URL.revokeObjectURL(editing.preview);
-  editing = { entry, key: tab, image: entry?.image || null, picture: null, preview: "" };
+  if (!entry && tab === "outfits") { tab = "items"; render(); }
+  editing = { entry, key: tab, image: entry?.image || null, picture: null, preview: "", kind: entry?.kind || null, color: entry?.color || null };
   $("#item-heading").textContent = entry ? "Edit" : tab === "items" ? "Add to my clothes" : "Add to missing";
   $("#paste-help").textContent = onPhone
     ? "Hold down on a picture online, tap Copy, then tap here."
@@ -191,7 +332,9 @@ const openEntry = (entry = null) => {
   nameInput.value = entry?.name || "";
   showMessage("");
   drawPicture();
+  drawChoices();
   dialog.showModal();
+  $("#item-form").scrollTop = 0;
 };
 
 const usePicture = async (blob) => {
@@ -199,12 +342,14 @@ const usePicture = async (blob) => {
   const current = editing;
   try {
     const picture = await shrink(blob);
-    if (editing !== current) return;
+    const preview = URL.createObjectURL(picture);
+    const color = await pictureColour(preview);
+    if (editing !== current) { URL.revokeObjectURL(preview); return; }
     if (current.preview) URL.revokeObjectURL(current.preview);
-    current.picture = picture;
-    current.preview = URL.createObjectURL(picture);
+    Object.assign(current, { picture, preview, color: color || current.color });
     showMessage("");
     drawPicture();
+    drawChoices();
     nameInput.focus();
   } catch {
     showMessage("That picture could not be read. Try another one.");
@@ -253,6 +398,7 @@ $("#item-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const name = nameInput.value.trim();
   if (!name) { showMessage("Give it a name."); return; }
+  if (!editing.kind) { showMessage("Pick what it is."); return; }
   const current = editing;
   const button = $("#item-save");
   button.disabled = true;
@@ -262,7 +408,7 @@ $("#item-form").addEventListener("submit", async (event) => {
       current.image = (await request("closet/images", { method: "POST", body: current.picture })).image;
       current.picture = null;
     }
-    const next = { id: current.entry?.id || crypto.randomUUID(), name, image: current.image };
+    const next = { id: current.entry?.id || crypto.randomUUID(), name, image: current.image, kind: current.kind, color: current.color };
     const key = current.entry ? listOf(current.entry) : current.key;
     if (current.entry && key) closet[key] = closet[key].map((entry) => (entry.id === next.id ? next : entry));
     else closet[key || current.key].unshift(next);
@@ -276,7 +422,6 @@ $("#item-form").addEventListener("submit", async (event) => {
   }
 });
 
-$("#add-button").addEventListener("click", () => openEntry());
 $("#item-close").addEventListener("click", () => dialog.close());
 dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
 $("#item-remove").addEventListener("click", () => { dialog.close(); remove(editing.entry); });
@@ -311,6 +456,7 @@ const load = async () => {
   showView(app);
   render();
   save();
+  fillColours();
   if (reopen) { reopen = false; showMessage(""); dialog.showModal(); }
 };
 

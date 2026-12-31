@@ -2,7 +2,7 @@
 // and never checked in: one JSON list, plus one object per pasted picture.
 export const CLOSET_KEY = "closet/closet.json";
 export const CLOSET_IMAGE_PREFIX = "closet/images/";
-export const MAX_CLOSET_BYTES = 200 * 1024;
+export const MAX_CLOSET_BYTES = 512 * 1024;
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
 const MAX_ENTRIES = 500;
@@ -36,7 +36,12 @@ const cleanList = (list, label, ids) => {
     if (!name || name.length > 80) fail(`${where} needs a name of at most 80 characters.`);
     const image = entry.image ?? null;
     if (image !== null && !isImageId(image)) fail(`The picture for ${name} is not valid.`);
-    return { id: entry.id, name, image };
+    // Kinds are short ids; the page treats one it doesn't know as not set.
+    const kind = entry.kind ?? null;
+    if (kind !== null && (typeof kind !== "string" || !/^[a-z]{1,20}$/.test(kind))) fail(`The type of ${name} is not valid.`);
+    const color = entry.color ?? null;
+    if (color !== null && (typeof color !== "string" || !/^#[0-9a-f]{6}$/.test(color))) fail(`The colour of ${name} is not valid.`);
+    return { id: entry.id, name, image, kind, color };
   });
 };
 

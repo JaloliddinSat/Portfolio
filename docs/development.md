@@ -137,7 +137,41 @@ admin sign-in. Each is a name and a pasted picture.
   needs the admin session too. Saving the list deletes pictures that nothing has
   used for a day.
 
-Tests: `node tests/closet.test.mjs`.
+- `closet/kinds.mjs` lists the types a piece can be, their icons, and which part
+  of an outfit each fills (hats, belts and bags fill none).
+- `closet/colour.mjs` finds a piece's colour: the average, in CIELAB, of the
+  middle half of its picture. The plain background is traced in from the edges and
+  left out. The colour is saved with the piece and can be changed by hand.
+- `closet/theme.mjs` is the main page's theme switch and blinking favicon.
+
+### How outfits are picked
+
+`closet/outfits.mjs` takes a random top and scores it with every pair of bottoms
+and shoes, then picks one of the best. A pair of colours is scored on hue (closer
+is better, and it matters less when either is neutral) and on light/dark contrast;
+neighbouring pieces weigh more. All one colour, several loud colours, and near
+misses such as navy with black lose points. The one rule that isn't colour: dress
+shoes with a hoodie, sweatpants or shorts.
+
+The rules come from these. The weights are my own reading of them, not measured:
+
+- [Gray et al. 2014](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0102772):
+  outfits rate as most fashionable when their colours match moderately, for both
+  men's and women's clothes. It measured people's ratings, not colour distances.
+- [Schloss & Palmer 2011](https://pmc.ncbi.nlm.nih.gov/articles/PMC3037488/)
+  (summary only): pairs are liked more as hues get closer and lightness contrast
+  grows; strongly contrasting hues are liked least.
+- [Real Men Real Style](https://www.realmenrealstyle.com/color-wheel-menswear/),
+  [Effortless Gent](https://effortlessgent.com/clothing-color-combos/),
+  [MR PORTER](https://www.mrporter.com/en-kw/journal/fashion/how-to-wear-bold-colour-770058)
+  and [Aquila](https://www.aquila.com.au/style-guide/brown-navy-black-together)
+  (search summaries): build on neutrals, let one colour lead, and avoid navy and
+  black that are too close in shade.
+
+Browsers keep these files for hours, so raise every `?v=` in `closet/` together
+when any of them changes.
+
+Tests: `node tests/closet.test.mjs` and `node tests/closet-outfits.test.mjs`.
 
 ## Testing the private pages
 
