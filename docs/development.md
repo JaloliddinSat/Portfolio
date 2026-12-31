@@ -125,6 +125,22 @@ empty Sequence 3 (Fall 2025). Export and Import move the plan as JSON.
 
 Tests: `node tests/course-plan.test.mjs`.
 
+## Closet
+
+`/closet/` lists the clothes I own and the ones I still want, behind the same
+admin sign-in. Each is a name and a pasted picture.
+
+- The list is saved to `closet/closet.json` in the `RESUMES` R2 bucket through
+  `GET`/`POST /api/admin/closet` (`functions/_lib/closet.js`).
+- Pictures are shrunk in the browser to 900 px, sent to
+  `POST /api/admin/closet/images` and stored under `closet/images/`. Reading one
+  needs the admin session too. Saving the list deletes pictures that nothing has
+  used for a day.
+
+Tests: `node tests/closet.test.mjs`.
+
+## Testing the private pages
+
 For local testing, `npx wrangler pages dev . --r2 RESUMES --port 8788` with a
 gitignored `.dev.vars` holding test `ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET`.
 

@@ -1,0 +1,56 @@
+// The closet is personal, so it is stored only in R2 behind the admin session
+// and never checked in: one JSON list, plus one object per pasted picture.
+export const CLOSET_KEY = "closet/closet.json";
+export const CLOSET_IMAGE_PREFIX = "closet/images/";
+export const MAX_CLOSET_BYTES = 200 * 1024;
+export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+
+const MAX_ENTRIES = 500;
+const UNUSED_IMAGE_MS = 24 * 60 * 60 * 1000;
+const IMAGE_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+const fail = (message) => {
+  throw new Error(message);
+};
+
+export const isImageId = (value) => typeof value === "string" && IMAGE_ID.test(value);
+
+/** The picture's real type from its first bytes, or null if it isn't one we store. */
+export const imageType = (buffer) => {
+  const bytes = new Uint8Array(buffer.slice(0, 12));
+  const text = String.fromCharCode(...bytes);
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (text.startsWith("RIFF") && text.slice(8) === "WEBP") return "image/webp";
+  return null;
+};
+
+const cleanList = (list, label, ids) => {
+  if (!Array.isArray(list) || list.length > MAX_ENTRIES) fail(`${label} must be a list of at most ${MAX_ENTRIES}.`);
+  return list.map((entry, index) => {
+    const where = `${label} ${index + 1}`;
+    if (!entry || typeof entry !== "object") fail(`${where} is not valid.`);
+    if (typeof entry.id !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(entry.id)) fail(`${where} has an invalid id.`);
+    if (ids.has(entry.id)) fail(`${where} repeats an id.`);
+    ids.add(entry.id);
+    const name = typeof entry.name === "string" ? entry.name.trim() : "";
+    if (!name || name.length > 80) fail(`${where} needs a name of at most 80 characters.`);
+    const image = entry.image ?? null;
+    if (image !== null && !isImageId(image)) fail(`The picture for ${name} is not valid.`);
+    return { id: entry.id, name, image };
+  });
+};
+
+/** Returns a clean copy of a closet, or throws with a readable message. */
+export const validateCloset = (closet) => {
+  if (!closet || typeof closet !== "object" || Array.isArray(closet)) fail("The closet must be an object.");
+  const ids = new Set();
+  return { version: 1, items: cleanList(closet.items, "Clothes", ids), wants: cleanList(closet.wants, "Missing", ids) };
+};
+
+/** Deletes pictures nothing uses. They get a day's grace so Undo still works. */
+export const removeUnusedImages = async (bucket, closet, now = Date.now()) => {
+  const used = new Set([...closet.items, ...closet.wants].map(({ image }) => image && CLOSET_IMAGE_PREFIX + image));
+  const { objects } = await bucket.list({ prefix: CLOSET_IMAGE_PREFIX });
+  const unused = objects.filter(({ key, uploaded }) => !used.has(key) && now - uploaded.getTime() > UNUSED_IMAGE_MS);
+  if (unused.length) await bucket.delete(unused.map(({ key }) => key));
+};

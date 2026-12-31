@@ -27,3 +27,8 @@
 /courses/*
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-cache
+
+# So is the closet.
+/closet/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache

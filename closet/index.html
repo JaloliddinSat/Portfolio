@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Closet | Jalol Satimov</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=2" />
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=2" />
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=2" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <script>
+      try {
+        if (localStorage.getItem("site-theme") === "light") {
+          document.documentElement.dataset.theme = "light";
+        }
+      } catch (_) {}
+    </script>
+    <link rel="stylesheet" href="/closet/closet.css?v=1" />
+    <script type="module" src="/closet/closet.js?v=1"></script>
+  </head>
+  <body>
+    <main class="auth-shell" id="auth-shell">
+      <section class="auth-card" id="loading-view" aria-live="polite">
+        <a class="home-link" href="/">← Back to portfolio</a>
+        <h1>Opening your closet</h1>
+        <p class="lede">One moment.</p>
+      </section>
+
+      <section class="auth-card" id="login-view" hidden>
+        <a class="home-link" href="/">← Back to portfolio</a>
+        <h1>Sign in.</h1>
+        <p class="lede">Your closet is private.</p>
+        <form id="login-form">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" value="jsatimov@uwaterloo.ca" autocomplete="username" required />
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required />
+          <button class="primary-button" type="submit">Sign in</button>
+          <p class="form-status" id="login-status" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+    </main>
+
+    <div class="app" id="app" hidden>
+      <header class="toolbar">
+        <a class="back-link" href="/" aria-label="Back to portfolio">←</a>
+        <h1>Closet</h1>
+        <span class="save-status" id="save-status" role="status" aria-live="polite"></span>
+        <button class="quiet-button" id="sign-out" type="button">Sign out</button>
+      </header>
+
+      <main>
+        <div class="bar">
+          <nav class="tabs" aria-label="Lists">
+            <button type="button" data-tab="items" aria-pressed="true">My clothes <span id="items-count"></span></button>
+            <button type="button" data-tab="wants" aria-pressed="false">Missing <span id="wants-count"></span></button>
+          </nav>
+          <button class="primary-button" type="button" id="add-button">Add</button>
+        </div>
+        <ul class="grid" id="grid"></ul>
+        <p class="empty" id="empty" hidden></p>
+      </main>
+    </div>
+
+    <dialog class="sheet" id="item-dialog" aria-labelledby="item-heading">
+      <form id="item-form" autocomplete="off">
+        <header>
+          <h2 id="item-heading"></h2>
+          <button class="close-button" type="button" id="item-close" aria-label="Close">×</button>
+        </header>
+        <button class="paste-box" type="button" id="paste-button">
+          <img id="paste-image" alt="" hidden />
+          <span id="paste-hint"><strong>Paste a picture</strong><small id="paste-help"></small></span>
+        </button>
+        <label class="file-link">or choose a photo<input id="file-input" type="file" accept="image/*" /></label>
+        <input id="item-name" maxlength="80" placeholder="Name it" aria-label="Name" enterkeyhint="done" required />
+        <p class="form-status" id="item-message" role="status" aria-live="polite"></p>
+        <footer>
+          <button class="danger-button" type="button" id="item-remove">Remove</button>
+          <button class="primary-button" type="submit" id="item-save">Save</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+      <span id="toast-text"></span>
+      <button type="button" id="toast-action" hidden></button>
+    </div>
+  </body>
+</html>

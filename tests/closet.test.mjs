@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
+
+const load = (path) => import(pathToFileURL(`${process.cwd()}/${path}`));
+const { CLOSET_IMAGE_PREFIX, CLOSET_KEY, MAX_IMAGE_BYTES, imageType, removeUnusedImages, validateCloset } = await load('functions/_lib/closet.js');
+const { onRequest: admin } = await load('functions/api/admin/[[path]].js');
+
+const imageA = '11111111-1111-4111-8111-111111111111';
+const imageB = '22222222-2222-4222-8222-222222222222';
+const closet = {
+  items: [{ id: 'a', name: 'Grey jeans', image: imageA }],
+  wants: [{ id: 'b', name: 'Black boots', image: null }],
+};
+
+// Validation
+assert.deepEqual(validateCloset(closet), { version: 1, ...closet });
+const withItem = (change) => ({ items: [{ ...closet.items[0], ...change }], wants: [] });
+for (const bad of [
+  null, [], {}, { items: [], wants: 'x' }, withItem({ id: 'bad id!' }), withItem({ name: '  ' }), withItem({ name: 'x'.repeat(81) }),
+  withItem({ image: '../resume/resume.pdf' }), withItem({ image: 'https://example.com/a.jpg' }), withItem({ image: 5 }),
+  { items: [closet.items[0]], wants: [closet.items[0]] },
+]) assert.throws(() => validateCloset(bad), undefined, JSON.stringify(bad));
+
+// Pictures are recognised by their bytes, not by what they claim to be
+const bytes = (...parts) => new Uint8Array(parts.flatMap((part) => (typeof part === 'string' ? [...part].map((c) => c.charCodeAt(0)) : part))).buffer;
+const webp = bytes('RIFF', [1, 2, 3, 4], 'WEBP', 'data');
+assert.equal(imageType(webp), 'image/webp');
+assert.equal(imageType(bytes([0xff, 0xd8, 0xff, 0xe0], 'more data')), 'image/jpeg');
+for (const other of [bytes('<svg onload=x>'), bytes('<!doctype html>'), bytes('%PDF-1.7 file'), bytes()]) assert.equal(imageType(other), null);
+
+// A stand-in for R2
+const store = new Map();
+const bucket = {
+  async head() { return null; },
+  async get(key) {
+    const object = store.get(key);
+    return object ? { ...object, json: async () => JSON.parse(object.body) } : null;
+  },
+  async put(key, body, options) { store.set(key, { body, uploaded: new Date(), httpMetadata: options.httpMetadata }); },
+  async list({ prefix }) { return { objects: [...store].filter(([key]) => key.startsWith(prefix)).map(([key, { uploaded }]) => ({ key, uploaded })) }; },
+  async delete(keys) { for (const key of keys) store.delete(key); },
+};
+
+// Unused pictures go after a day; used and recent ones stay
+const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+store.set(CLOSET_IMAGE_PREFIX + imageA, { uploaded: old });
+store.set(CLOSET_IMAGE_PREFIX + imageB, { uploaded: old });
+store.set(CLOSET_IMAGE_PREFIX + 'recent', { uploaded: new Date() });
+store.set('resume/resume.pdf', { uploaded: old });
+await removeUnusedImages(bucket, closet);
+assert.deepEqual([...store.keys()], [CLOSET_IMAGE_PREFIX + imageA, CLOSET_IMAGE_PREFIX + 'recent', 'resume/resume.pdf']);
+store.clear();
+
+// API: private, same-origin, stored in R2
+const env = { RESUMES: bucket, ADMIN_PASSWORD: 'test-password', ADMIN_SESSION_SECRET: 'test-only-session-secret' };
+const call = (route, method = 'GET', body, cookie, origin = 'https://portfolio.test') => admin({
+  env,
+  request: new Request('https://portfolio.test/api/admin/' + route, {
+    method,
+    headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}) },
+    ...(body === undefined ? {} : { body: body instanceof ArrayBuffer ? body : JSON.stringify(body) }),
+  }),
+});
+for (const [route, method, body] of [['closet'], ['closet', 'POST', closet], ['closet/images', 'POST', webp], [`closet/images/${imageA}`]]) {
+  assert.equal((await call(route, method, body)).status, 401, `${method || 'GET'} ${route} needs a session`);
+}
+const login = await call('login', 'POST', { email: 'jsatimov@uwaterloo.ca', password: 'test-password' });
+const cookie = login.headers.get('set-cookie').split(';')[0];
+assert.deepEqual(await (await call('closet', 'GET', undefined, cookie)).json(), { closet: null });
+assert.equal((await call('closet', 'POST', closet, cookie, 'https://other.test')).status, 403);
+assert.equal((await call('closet/images', 'POST', webp, cookie, 'https://other.test')).status, 403);
+assert.equal((await call('closet', 'POST', { items: 'x' }, cookie)).status, 400);
+assert.equal((await call('closet/images', 'POST', bytes('<svg onload=x>'), cookie)).status, 415);
+assert.equal((await call('closet/images', 'POST', new ArrayBuffer(MAX_IMAGE_BYTES + 1), cookie)).status, 413);
+assert.equal(store.size, 0, 'nothing rejected was stored');
+
+const { image } = await (await call('closet/images', 'POST', webp, cookie)).json();
+const picture = await call(`closet/images/${image}`, 'GET', undefined, cookie);
+assert.equal(picture.headers.get('content-type'), 'image/webp');
+assert.match(picture.headers.get('cache-control'), /^private/);
+assert.deepEqual(await picture.arrayBuffer(), webp);
+assert.equal((await call('closet/images/..%2F..%2Fresume', 'GET', undefined, cookie)).status, 404);
+assert.equal((await call(`closet/images/${imageB}`, 'GET', undefined, cookie)).status, 404);
+
+const mine = { items: [{ id: 'a', name: 'Grey jeans', image }], wants: closet.wants };
+assert.equal((await call('closet', 'POST', mine, cookie)).status, 200);
+assert.deepEqual((await (await call('closet', 'GET', undefined, cookie)).json()).closet, { version: 1, ...mine });
+assert.ok(store.has(CLOSET_KEY) && store.has(CLOSET_IMAGE_PREFIX + image));
+
+console.log('closet tests passed');

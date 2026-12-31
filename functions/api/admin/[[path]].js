@@ -1,5 +1,6 @@
 import { readSiteSettings, SITE_SETTINGS_KEY, validateSiteSettingsPatch } from '../../_lib/site-settings.js';
 import { COURSE_PLAN_KEY, MAX_COURSE_PLAN_BYTES, validateCoursePlan } from '../../_lib/course-plan.js';
+import { CLOSET_IMAGE_PREFIX, CLOSET_KEY, MAX_CLOSET_BYTES, MAX_IMAGE_BYTES, imageType, isImageId, removeUnusedImages, validateCloset } from '../../_lib/closet.js';
 
 import { ADMIN_EMAIL, SESSION_TTL_SECONDS, constantTimeEqual, digest, makeSession, isAuthenticated } from '../../_lib/admin-auth.js';
 
@@ -118,6 +119,62 @@ export async function onRequest(context) {
     } catch {
       return json({ error: "The course plan could not be saved or loaded. Please try again." }, 503);
     }
+  }
+
+  if (route === "closet" && (request.method === "GET" || request.method === "POST")) {
+    if (!env.RESUMES) return json({ error: "Closet storage is unavailable." }, 503);
+    try {
+      if (request.method === "GET") {
+        const object = await env.RESUMES.get(CLOSET_KEY);
+        if (!object) return json({ closet: null });
+        return json({ closet: await object.json() });
+      }
+      const raw = await request.text();
+      if (raw.length > MAX_CLOSET_BYTES) return json({ error: "The closet is too large to save." }, 413);
+      let closet;
+      try {
+        closet = validateCloset(JSON.parse(raw));
+      } catch (error) {
+        return json({ error: error instanceof SyntaxError ? "Invalid closet request." : error.message }, 400);
+      }
+      await env.RESUMES.put(CLOSET_KEY, JSON.stringify(closet), {
+        httpMetadata: { contentType: "application/json", cacheControl: "no-store" },
+      });
+      // Tidying up is optional: the save above already succeeded.
+      await removeUnusedImages(env.RESUMES, closet).catch(() => {});
+      return json({ ok: true });
+    } catch {
+      return json({ error: "The closet could not be saved or loaded. Please try again." }, 503);
+    }
+  }
+
+  if (route === "closet/images" && request.method === "POST") {
+    if (!env.RESUMES) return json({ error: "Closet storage is unavailable." }, 503);
+    if (Number(request.headers.get("Content-Length")) > MAX_IMAGE_BYTES) return json({ error: "That picture is too large." }, 413);
+    const picture = await request.arrayBuffer();
+    if (picture.byteLength > MAX_IMAGE_BYTES) return json({ error: "That picture is too large." }, 413);
+    const contentType = imageType(picture);
+    if (!contentType) return json({ error: "That picture could not be read." }, 415);
+    const image = crypto.randomUUID();
+    try {
+      await env.RESUMES.put(CLOSET_IMAGE_PREFIX + image, picture, { httpMetadata: { contentType } });
+    } catch {
+      return json({ error: "The picture could not be saved. Please try again." }, 503);
+    }
+    return json({ image });
+  }
+
+  if (route.startsWith("closet/images/") && request.method === "GET") {
+    const image = route.slice("closet/images/".length);
+    const object = isImageId(image) ? await env.RESUMES?.get(CLOSET_IMAGE_PREFIX + image) : null;
+    if (!object) return json({ error: "Not found." }, 404);
+    return new Response(object.body, {
+      headers: {
+        "Content-Type": object.httpMetadata?.contentType || "application/octet-stream",
+        "Cache-Control": "private, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
   }
 
   if (route === "resume" && request.method === "POST") {

@@ -429,6 +429,10 @@ input:focus {
   gap: 8px;
 }
 
+@media (max-width: 520px) {
+  .admin-toolbar { flex-wrap: wrap; }
+}
+
 .admin-toolbar-actions a.quiet-button {
   display: inline-flex;
   align-items: center;

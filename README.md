@@ -12,6 +12,7 @@ I study Computational Mathematics and Statistics at the University of Waterloo, 
 - Light and dark themes, with layouts for both desktop and mobile
 - A private admin page for updating my résumé and adjusting some of the visual effects
 - A private course planner for my degree: terms, work terms and a requirement checklist
+- A private closet: pictures of the clothes I own, and what I still want
 
 ## Built with
 
@@ -28,6 +29,7 @@ It's hosted on Cloudflare Pages. Pages Functions handle the admin and résumé r
 | `ascii-physics.*` | The optional floating ASCII effect |
 | `admin/` | The admin page |
 | `courses/` | The private course planner |
+| `closet/` | The private closet |
 | `functions/` | Cloudflare Pages Functions |
 | `assets/`, `splats/`, `resume/` | Media, 3D scenes and the résumé |
 | `tests/` | Tests |
