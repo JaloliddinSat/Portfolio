@@ -10,7 +10,7 @@
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=2" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
     <script>
       try {
         if (localStorage.getItem("site-theme") === "light") {
@@ -19,37 +19,34 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/closet/closet.css?v=4" />
-    <script type="module" src="/closet/theme.mjs?v=4"></script>
-    <script type="module" src="/closet/closet.js?v=4"></script>
+    <link rel="stylesheet" href="/closet/closet.css?v=5" />
+    <script type="module" src="/closet/theme.mjs?v=5"></script>
+    <script type="module" src="/closet/closet.js?v=5"></script>
   </head>
   <body>
     <main class="auth-shell" id="auth-shell">
-      <section class="auth-card" id="loading-view" aria-live="polite">
-        <a class="home-link" href="/">← Back to portfolio</a>
-        <h1>Opening your closet</h1>
-        <p class="lede">One moment.</p>
-      </section>
+      <section id="loading-view" aria-live="polite">Opening your closet…</section>
 
-      <section class="auth-card" id="login-view" hidden>
-        <a class="home-link" href="/">← Back to portfolio</a>
-        <h1>Sign in.</h1>
-        <p class="lede">Your closet is private.</p>
+      <section id="login-view" hidden>
+        <h1>Closet</h1>
         <form id="login-form">
-          <label for="email">Email</label>
-          <input id="email" name="email" type="email" value="jsatimov@uwaterloo.ca" autocomplete="username" required />
-          <label for="password">Password</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" required />
-          <button class="primary-button" type="submit">Sign in</button>
-          <p class="form-status" id="login-status" role="status" aria-live="polite"></p>
+          <label class="row"><span>Email</span><input id="email" name="email" type="email" value="jsatimov@uwaterloo.ca" autocomplete="username" required /></label>
+          <label class="row"><span>Password</span><input id="password" name="password" type="password" autocomplete="current-password" required /></label>
+          <button class="solid" type="submit">Sign in</button>
+          <p class="message" id="login-status" role="status" aria-live="polite"></p>
         </form>
+        <a class="quiet" href="/">Back to portfolio</a>
       </section>
     </main>
 
     <div class="app" id="app" hidden>
-      <header class="toolbar">
-        <a class="back-link" href="/" aria-label="Back to portfolio">←</a>
-        <h1>Closet</h1>
+      <header class="top">
+        <h1 class="sr-only">Closet</h1>
+        <nav class="words" id="tabs" aria-label="Sections">
+          <button type="button" data-tab="items" aria-pressed="true">Clothes</button>
+          <button type="button" data-tab="wants" aria-pressed="false">Missing</button>
+          <button type="button" data-tab="outfits" aria-pressed="false">Outfits</button>
+        </nav>
         <span class="save-status" id="save-status" role="status" aria-live="polite"></span>
         <button class="theme-toggle" id="theme-toggle" type="button">
           <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true">
@@ -60,22 +57,19 @@
             <path d="M15.2 4.6A7.6 7.6 0 1 0 19.4 15 6.1 6.1 0 0 1 15.2 4.6z" />
           </svg>
         </button>
-        <button class="quiet-button" id="sign-out" type="button">Sign out</button>
+        <button id="add-button" type="button">Add</button>
       </header>
 
       <main>
-        <div class="tab-bar">
-          <nav class="tabs" aria-label="Sections">
-            <button type="button" data-tab="items" aria-pressed="true">My clothes <span id="items-count"></span></button>
-            <button type="button" data-tab="wants" aria-pressed="false">Missing <span id="wants-count"></span></button>
-            <button type="button" data-tab="outfits" aria-pressed="false">Outfits</button>
-          </nav>
-          <button class="add-button" id="add-button" type="button">+ Add</button>
-        </div>
         <div id="groups"></div>
         <p class="empty" id="empty" hidden></p>
         <section id="outfits" aria-label="Outfits" hidden></section>
       </main>
+
+      <footer class="foot">
+        <a class="quiet" href="/">Back to portfolio</a>
+        <button class="quiet" id="sign-out" type="button">Sign out</button>
+      </footer>
     </div>
 
     <dialog class="sheet" id="item-dialog" aria-labelledby="item-heading">
@@ -84,24 +78,26 @@
           <h2 id="item-heading"></h2>
           <button class="close-button" type="button" id="item-close" aria-label="Close">×</button>
         </header>
-        <button class="paste-box" type="button" id="paste-button">
-          <img id="paste-image" alt="" hidden />
-          <span id="paste-hint"><strong>Paste a picture</strong><small id="paste-help"></small></span>
-        </button>
-        <label class="file-link">or choose a photo<input id="file-input" type="file" accept="image/*" /></label>
-        <div class="name-row">
-          <label class="colour-field" id="colour-field" title="Colour"><input id="item-colour" type="color" aria-label="Colour" /></label>
-          <input id="item-name" maxlength="80" placeholder="Name it" aria-label="Name" enterkeyhint="done" required />
+        <div class="picture">
+          <button class="paste-box" type="button" id="paste-button">
+            <img id="paste-image" alt="" hidden />
+            <span id="paste-hint"><strong>Paste a picture</strong><small id="paste-help"></small></span>
+          </button>
+          <label class="file-link quiet">Choose a photo<input id="file-input" type="file" accept="image/*" /></label>
         </div>
-        <p class="hint" id="colour-hint" hidden>The square is the picture’s colour. Tap it if it’s wrong.</p>
-        <input id="item-brand" maxlength="40" placeholder="Brand (optional)" aria-label="Brand" enterkeyhint="done" autocapitalize="words" />
-        <div class="brands" id="item-brands" role="group" aria-label="Brands"></div>
-        <p class="hint" id="brand-hint" hidden>No logo for this one, so its name will show instead.</p>
-        <div class="kinds" id="item-kinds" role="group" aria-label="Type"></div>
+        <div class="fields">
+          <label class="row"><span>Name</span><input id="item-name" maxlength="80" enterkeyhint="done" required /></label>
+          <label class="row"><span>Colour</span><span class="colour"><span class="swatch" id="colour-swatch"></span><span id="colour-name"></span></span><input id="item-colour" type="color" /></label>
+          <label class="row"><span>Brand</span><input id="item-brand" maxlength="40" placeholder="Optional" enterkeyhint="done" autocapitalize="words" /></label>
+          <div class="brands" id="item-brands" role="group" aria-label="Brands"></div>
+          <p class="hint" id="brand-hint" hidden>No logo for this one, so its name will show instead.</p>
+          <p class="label" id="kinds-label">Type</p>
+          <div class="kinds" id="item-kinds" role="group" aria-labelledby="kinds-label"></div>
+        </div>
         <footer>
-          <p class="form-status" id="item-message" role="status" aria-live="polite"></p>
-          <button class="danger-button" type="button" id="item-remove">Remove</button>
-          <button class="primary-button" type="submit" id="item-save">Save</button>
+          <p class="message" id="item-message" role="status" aria-live="polite"></p>
+          <button class="quiet" type="button" id="item-remove">Remove</button>
+          <button class="solid" type="submit" id="item-save">Save</button>
         </footer>
       </form>
     </dialog>

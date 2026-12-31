@@ -1,7 +1,7 @@
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=4";
-import { averageColour } from "./colour.mjs?v=4";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=4";
-import { SEASONS, SLOTS, explain, gaps, makeOutfit, scoreOutfit, seasonNow, seasonOf, verdict, wearable } from "./outfits.mjs?v=4";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=5";
+import { averageColour, colourName } from "./colour.mjs?v=5";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=5";
+import { SEASONS, SLOTS, explain, gaps, makeOutfit, scoreOutfit, seasonNow, seasonOf, verdict, wearable } from "./outfits.mjs?v=5";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -119,8 +119,19 @@ const gotIt = (entry) => {
   });
 };
 
+// Shops use slightly different greys behind their clothes. When a picture's corners
+// are all the same pale grey, this lifts it to white so it blends into the page.
+const corners = h("canvas", { width: 24, height: 24 }).getContext("2d", { willReadFrequently: true });
+const evenOut = ({ target }) => {
+  corners.drawImage(target, 0, 0, 24, 24);
+  const lows = [[0, 0], [23, 0], [0, 23], [23, 23]].map(([x, y]) => Math.min(...corners.getImageData(x, y, 1, 1).data.slice(0, 3)));
+  const darkest = Math.min(...lows);
+  const isPlain = darkest >= 205 && Math.max(...lows) - darkest <= 14;
+  target.style.filter = isPlain && darkest < 254 ? `brightness(${(255 / darkest).toFixed(3)})` : "";
+};
+
 const photo = (entry) => (entry.image
-  ? h("span", { className: "photo" }, h("img", { src: imageUrl(entry.image), alt: "", loading: "lazy" }))
+  ? h("span", { className: "photo" }, h("img", { onload: evenOut, alt: "", loading: "lazy", src: imageUrl(entry.image) }))
   : h("span", { className: "photo is-blank", textContent: "No picture" }));
 
 const swatch = (color) => {
@@ -153,18 +164,15 @@ const fullName = ({ name, brand }) => (brand ? `${name} (${brand})` : name);
 
 const card = (entry) => h("li", {},
   h("button", { type: "button", className: "card", onclick: () => openEntry(entry) }, photo(entry), cardText(entry)),
-  tab === "wants" ? h("button", { type: "button", className: "quiet-button", textContent: "Got it", ariaLabel: `Got it: ${fullName(entry)}`, onclick: () => gotIt(entry) }) : null);
+  tab === "wants" ? h("button", { type: "button", className: "quiet", textContent: "Got it", ariaLabel: `Got it: ${fullName(entry)}`, onclick: () => gotIt(entry) }) : null);
 
 const section = ({ label, entries }) => h("section", { className: "group" },
   h("h2", { textContent: label }), h("ul", { className: "grid" }, ...entries.map(card)));
 
 const render = () => {
   const onOutfits = tab === "outfits";
-  $("#items-count").textContent = closet.items.length || "";
-  $("#wants-count").textContent = closet.wants.length || "";
-  for (const button of document.querySelectorAll(".tabs button")) button.setAttribute("aria-pressed", String(button.dataset.tab === tab));
+  for (const button of document.querySelectorAll("#tabs button")) button.setAttribute("aria-pressed", String(button.dataset.tab === tab));
   $("#groups").hidden = onOutfits;
-  $("#add-button").hidden = onOutfits;
   $("#outfits").hidden = !onOutfits;
   $("#empty").hidden = onOutfits || closet[tab].length > 0;
   if (onOutfits) { renderOutfit(); return; }
@@ -198,34 +206,29 @@ const currentPieces = () => {
 
 const pieceCard = (slot, item) => {
   const isKept = kept[slot] === item.id;
-  return h("div", { className: "piece" },
-    photo(item),
-    cardText(item),
-    h("button", {
-      type: "button", className: "keep-button", ariaPressed: String(isKept), textContent: isKept ? "Keeping" : "Keep",
-      ariaLabel: `Keep ${fullName(item)}`,
-      onclick: () => { if (isKept) delete kept[slot]; else kept[slot] = item.id; seen.clear(); render(); },
-    }));
+  return h("button", {
+    type: "button", className: "card", id: `piece-${slot}`, ariaPressed: String(isKept), ariaLabel: `Keep ${fullName(item)}`,
+    onclick: () => { if (isKept) delete kept[slot]; else kept[slot] = item.id; seen.clear(); render(); $(`#piece-${slot}`).focus({ preventScroll: true }); },
+  }, photo(item), cardText(item), h("span", { className: "keep", textContent: isKept ? "Kept" : "Keep" }));
 };
 
 const renderOutfit = () => {
   const view = $("#outfits");
   const { must, nice } = gaps(closet.items, season);
   const name = seasonOf(season).label.toLowerCase();
-  const seasons = h("div", { className: "seasons", role: "group", ariaLabel: "Season" }, ...SEASONS.map(({ id, label }) => h("button", {
+  const seasons = h("div", { className: "words", role: "group", ariaLabel: "Season" }, ...SEASONS.map(({ id, label }) => h("button", {
     type: "button", id: `season-${id}`, textContent: label, ariaPressed: String(id === season),
     onclick: () => { season = id; seen.clear(); newOutfit(); render(); $(`#season-${id}`).focus(); },
   })));
 
   // Things that can't be used yet, each a button that opens it.
   const unready = closet.items.filter((item) => !kindOf(item.kind) || (kindOf(item.kind).slot && !item.color));
-  const fix = unready.length ? h("div", { className: "unready" },
-    h("p", { textContent: "These need a type or a colour before they can be in an outfit:" }),
-    h("div", {}, ...unready.map((item) => h("button", { type: "button", className: "quiet-button", textContent: fullName(item), onclick: () => openEntry(item) })))) : null;
+  const fix = unready.length ? h("p", { className: "note" }, "To use these, add a type or colour: ",
+    ...unready.map((item) => h("button", { type: "button", textContent: fullName(item), onclick: () => openEntry(item) }))) : null;
 
   if (must.length) {
     view.replaceChildren(h("div", { className: "outfit-bar" }, seasons),
-      h("p", { className: "empty", textContent: `Add ${must.join(" and ")} to My clothes to make a ${name} outfit.` }), ...(fix ? [fix] : []));
+      h("p", { className: "empty", textContent: `Add ${must.join(" and ")} to your clothes to make a ${name} outfit.` }), ...(fix ? [fix] : []));
     return;
   }
 
@@ -233,18 +236,17 @@ const renderOutfit = () => {
   const pieces = currentPieces();
   const shown = SLOTS.filter((slot) => pieces[slot]);
   const score = scoreOutfit(pieces);
-  const again = h("button", { type: "button", className: "primary-button", id: "new-outfit", textContent: "New outfit", onclick: () => { newOutfit(); render(); $("#new-outfit").focus(); } });
+  const again = h("button", { type: "button", className: "solid", id: "new-outfit", textContent: "New outfit", onclick: () => { newOutfit(); render(); $("#new-outfit").focus(); } });
   const outfit = h("div", { className: "outfit" }, ...shown.map((slot) => pieceCard(slot, pieces[slot])));
   outfit.dataset.pieces = shown.length;
 
   view.replaceChildren(
     h("div", { className: "outfit-bar" }, seasons, again),
-    h("div", { className: "match" },
-      h("div", { className: "palette", ariaHidden: "true" }, ...shown.map((slot) => swatch(pieces[slot].color))),
-      h("p", {}, h("strong", { textContent: verdict(score) }), h("span", { className: "match-score", textContent: `${score} out of 100` })),
-      h("p", { textContent: explain(pieces) })),
     outfit,
-    ...(nice.length ? [h("p", { className: "gap-note", textContent: `Add ${new Intl.ListFormat("en").format(nice)} to My clothes for a full ${name} outfit.` })] : []),
+    h("div", { className: "match" },
+      h("h2", {}, verdict(score), h("span", { textContent: `${score} out of 100` })),
+      h("p", { textContent: explain(pieces) })),
+    ...(nice.length ? [h("p", { className: "note", textContent: `Add ${new Intl.ListFormat("en").format(nice)} to your clothes for a full ${name} outfit.` })] : []),
     ...(fix ? [fix] : []));
 };
 
@@ -327,9 +329,11 @@ const drawPicture = () => {
 
 const drawChoices = () => {
   for (const button of document.querySelectorAll("#item-kinds button")) button.setAttribute("aria-pressed", String(button.dataset.kind === editing.kind));
-  $("#colour-field").classList.toggle("is-unset", !editing.color);
+  const named = editing.color ? colourName(editing.color) : "from the picture";
   $("#item-colour").value = editing.color || "#888888";
-  $("#colour-hint").hidden = !editing.color;
+  $("#colour-swatch").style.background = editing.color || "none";
+  $("#colour-name").parentElement.classList.toggle("is-unset", !editing.color);
+  $("#colour-name").textContent = named[0].toUpperCase() + named.slice(1);
 };
 
 $("#item-kinds").append(...KINDS.map((kind) => {
@@ -366,7 +370,7 @@ const openEntry = (entry = null) => {
   if (editing?.preview) URL.revokeObjectURL(editing.preview);
   if (!entry && tab === "outfits") { tab = "items"; render(); }
   editing = { entry, key: tab === "wants" ? "wants" : "items", image: entry?.image || null, picture: null, preview: "", kind: entry?.kind || null, color: entry?.color || null };
-  $("#item-heading").textContent = entry ? "Edit" : tab === "items" ? "Add to my clothes" : "Add to missing";
+  $("#item-heading").textContent = entry ? "Edit" : tab === "items" ? "Add to clothes" : "Add to missing";
   $("#paste-help").textContent = onPhone
     ? "Hold down on a picture online, tap Copy, then tap here."
     : `Right-click a picture online, choose Copy image, then press ${pasteKeys}.`;
@@ -415,6 +419,7 @@ document.addEventListener("paste", (event) => {
   }
 });
 
+$("#paste-image").addEventListener("load", evenOut);
 $("#paste-button").addEventListener("click", async () => {
   if (!navigator.clipboard?.read) { showMessage(onPhone ? "This browser can’t paste pictures. Choose a photo instead." : `Press ${pasteKeys} to paste.`); return; }
   try {
@@ -471,7 +476,7 @@ $("#item-close").addEventListener("click", () => dialog.close());
 dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
 $("#item-remove").addEventListener("click", () => { dialog.close(); remove(editing.entry); });
 $("#add-button").addEventListener("click", () => openEntry());
-for (const button of document.querySelectorAll(".tabs button")) {
+for (const button of document.querySelectorAll("#tabs button")) {
   button.addEventListener("click", () => { tab = button.dataset.tab; render(); });
 }
 

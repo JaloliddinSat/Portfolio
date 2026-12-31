@@ -157,6 +157,14 @@ Wikimedia Commons, marked public domain or CC0, except
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0)). They are still
 their owners' trademarks and only label the clothes here.
 
+### How it looks
+
+The clothes are the design. Pictures sit on the page without frames: they are
+multiplied onto a tile the colour of the page, and `evenOut` in `closet.js` first
+lifts a shop's plain pale grey background to white, so it disappears. The dark
+theme keeps a light tile, since dark clothes would vanish without it. Choices are
+plain words, underlined when picked, and each screen has one solid button.
+
 ### How outfits are picked
 
 The season decides the layers and the types allowed (`SEASONS` in
