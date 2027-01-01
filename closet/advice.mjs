@@ -1,10 +1,11 @@
-// What the Outfits tab suggests: where an outfit's colours sit on the colour wheel, the
-// one swap that helps it most, and which new pieces would open up the most outfits.
+// What the Outfits tab suggests: where an outfit's colours sit on the colour wheel, what
+// else could go in one place, the one swap that helps most, and which new pieces would
+// open up the most outfits.
 // It all comes from the same score as the outfits themselves.
 
-import { colourCalled, colourName, read } from "./colour.mjs?v=14";
-import { kindOf } from "./kinds.mjs?v=14";
-import { GREAT, LOUD, SLOTS, gaps, hasStyle, isAlike, loudness, overshadows, prepare, scoreOutfit, seasonsOf, slotOf, startsOf, topsWith, wearable } from "./outfits.mjs?v=14";
+import { colourCalled, colourName, read } from "./colour.mjs?v=15";
+import { kindOf } from "./kinds.mjs?v=15";
+import { GREAT, LOUD, SLOTS, gaps, hasStyle, isAlike, loudness, overshadows, prepare, scoreOutfit, seasonsOf, slotOf, startsOf, topsWith, wearable } from "./outfits.mjs?v=15";
 
 /* ---------- the colour wheel ---------- */
 
@@ -43,6 +44,32 @@ export const placeOnWheel = (pieces) => {
     }
   }
   return dots.map(({ slot, x, y, size }) => ({ slot, x, y, size }));
+};
+
+/* ---------- another piece in one place ---------- */
+
+const highest = (list) => list.reduce((best, one) => (best && best.score >= one.score ? best : one), null);
+
+/**
+ * Everything owned for one place in an outfit. `fits` can be worn there, each with the
+ * outfit it makes and its score: what's worn now first, then the highest. `others` can't
+ * be in this season or style, each with the reason: "season", "style", "untagged" or "colour".
+ */
+export const optionsFor = (items, pieces, slot, { season, style = null }) => {
+  const choices = wearable(items, season, style);
+  const can = slot === "top" ? topsWith(choices, pieces.mid) : choices[slot];
+  const fits = can.map((item) => {
+    const look = { ...pieces, [slot]: item };
+    const tops = topsWith(choices, item);
+    // A shirt that only works hidden can't stay under a blazer, so the best one that can goes there.
+    if (slot !== "mid" || !pieces.top || tops.some(({ id }) => id === pieces.top.id)) return { item, pieces: look, score: scoreOutfit(look, style) };
+    const { score, ...best } = highest(tops.map((top) => ({ ...look, top, score: scoreOutfit({ ...look, top }, style) }))) || { ...look, top: null, score: scoreOutfit({ ...look, top: null }, style) };
+    return { item, pieces: best, score };
+  });
+  const isWorn = ({ item }) => item.id === pieces[slot]?.id;
+  fits.sort((a, b) => isWorn(b) - isWorn(a) || b.score - a.score);
+  const why = (item) => (!item.color ? "colour" : !item.styles?.length && style ? "untagged" : !hasStyle(item, style) ? "style" : "season");
+  return { fits, others: items.filter((item) => slotOf(item) === slot && !can.includes(item)).map((item) => ({ item, why: why(item) })) };
 };
 
 /* ---------- one swap ---------- */

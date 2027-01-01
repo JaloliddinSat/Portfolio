@@ -1,9 +1,9 @@
-import { RED, bestSwap, placeOnWheel, worthAdding } from "./advice.mjs?v=14";
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=14";
-import { averageColour, colourName, hueHex } from "./colour.mjs?v=14";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=14";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=14";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=14";
+import { RED, bestSwap, optionsFor, placeOnWheel, worthAdding } from "./advice.mjs?v=15";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=15";
+import { averageColour, colourName, hueHex } from "./colour.mjs?v=15";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=15";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=15";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=15";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -144,6 +144,69 @@ const showToast = (text, action = "", run = null) => {
   $("#toast").classList.add("is-on");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(hideToast, 6000);
+};
+
+/* ---------- sheets ---------- */
+
+const openedSheet = () => document.querySelector("dialog[open]");
+// The phone's Back gesture closes a sheet: it has its own step in the history. Going back
+// would also scroll to where the page was, so that's off until the step is gone.
+const showSheet = (sheet) => {
+  hideToast();
+  sheet.showModal();
+  if (history.state?.isSheet) return;
+  history.scrollRestoration = "manual";
+  history.pushState({ isSheet: true }, "");
+};
+addEventListener("popstate", () => setTimeout(() => { if (!history.state?.isSheet) history.scrollRestoration = "auto"; }));
+
+/**
+ * The ways out of a sheet besides its own buttons: Back, Escape, a press outside it, and
+ * where it stands at the bottom, pulling it down. `leave` closes it, and gets the press if it was one.
+ */
+const setUpSheet = (sheet, { leave, escape = () => leave(), atBottom = "(max-width: 720px)" }) => {
+  sheet.addEventListener("close", () => {
+    sheet.style.removeProperty("--drag");
+    if (!openedSheet() && history.state?.isSheet) history.back();
+  });
+  addEventListener("popstate", () => { if (sheet.open && !history.state?.isSheet) leave(); });
+  // A crop dragged past the window ends out here too, so the press has to start here to close it.
+  let pressedOutside = false;
+  sheet.addEventListener("pointerdown", (event) => { pressedOutside = event.target === sheet; });
+  sheet.addEventListener("click", (event) => { if (event.target === sheet && pressedOutside) leave(event); });
+  sheet.addEventListener("cancel", (event) => {
+    if (event.target !== sheet) return; // closing the photo picker also says cancel
+    event.preventDefault();
+    escape();
+  });
+
+  // It follows a finger on its top edge, and a flick or a long pull closes it.
+  const isAtBottom = matchMedia(atBottom);
+  const header = sheet.querySelector("header");
+  let pull = null; // { id, from, by, at, speed }
+  header.addEventListener("pointerdown", (event) => {
+    if (!isAtBottom.matches || pull || event.button || event.target.closest("button")) return;
+    header.setPointerCapture(event.pointerId);
+    pull = { id: event.pointerId, from: event.clientY, by: 0, at: event.timeStamp, speed: 0 };
+    sheet.classList.add("is-dragged");
+  });
+  header.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== pull?.id) return;
+    const by = Math.max(0, event.clientY - pull.from);
+    const took = event.timeStamp - pull.at;
+    if (took > 0) pull.speed = (by - pull.by) / took;
+    Object.assign(pull, { by, at: event.timeStamp });
+    sheet.style.setProperty("--drag", `${by}px`);
+  });
+  for (const type of ["pointerup", "pointercancel"]) header.addEventListener(type, (event) => {
+    if (event.pointerId !== pull?.id) return;
+    const { by, speed } = pull;
+    pull = null;
+    sheet.offsetWidth; // lets go from where the finger left it
+    sheet.classList.remove("is-dragged");
+    if (type === "pointerup" && (by > sheet.offsetHeight * 0.3 || (by > 24 && speed > 0.5))) leave();
+    else sheet.style.removeProperty("--drag");
+  });
 };
 
 /* ---------- the list ---------- */
@@ -383,8 +446,7 @@ const notForSeason = (slot, item) => {
 let taking = false; // whether a press takes a piece out of the season instead of keeping it
 function setTaking(isOn) { taking = isOn; }
 
-const press = (slot, item) => {
-  if (taking) { setTaking(false); notForSeason(slot, item); return; }
+const keep = (slot, item) => {
   if (kept[slot] === item.id) delete kept[slot]; else kept[slot] = item.id;
   seen.clear();
   render();
@@ -408,17 +470,26 @@ const swapPhoto = (tile, item, isStill) => {
     .catch(() => {}).then(clear);
 };
 
-const tiles = {}; // slot → its button, which stays while the piece in it changes
+const tiles = {}; // slot → its tile, which stays while the piece in it changes
+/** A tile is two buttons: the piece, to pick another one, and a pin, to keep it. */
 const tileOf = (slot, item, { isOvershadowed, isStill }) => {
-  const tile = tiles[slot] ||= h("button", { type: "button", className: "piece", id: `piece-${slot}` },
-    h("span", { className: "piece-name" }), h("span", { className: "badge", innerHTML: icon("pin", PIN) + icon("minus", MINUS) }));
+  const tile = tiles[slot] ||= h("div", { className: "piece", id: `piece-${slot}` },
+    h("button", { type: "button", className: "piece-main" }, h("span", { className: "piece-name" })),
+    h("button", { type: "button", className: "badge", innerHTML: icon("pin", PIN) + icon("minus", MINUS) }));
+  const [main, badge] = tile.children;
   const of = `${item.id} ${item.image} ${item.kind}`;
-  if (tile.dataset.of !== of) { swapPhoto(tile, item, isStill || !tile.isConnected); tile.dataset.of = of; }
-  setText(tile.querySelector(".piece-name"), item.name);
-  tile.onclick = () => press(slot, item);
-  tile.disabled = taking && isOvershadowed; // its season doesn't matter under a sweater
-  tile.setAttribute("aria-pressed", String(!taking && kept[slot] === item.id));
-  tile.setAttribute("aria-label", taking ? `Not for ${seasonName()}: ${fullName(item)}` : `Keep ${fullName(item)}`);
+  if (tile.dataset.of !== of) { swapPhoto(main, item, isStill || !tile.isConnected); tile.dataset.of = of; }
+  setText(main.querySelector(".piece-name"), item.name);
+  tile.classList.toggle("is-open", picking?.slot === slot);
+  // While taking a piece out, both do that. Its season doesn't matter under a sweater.
+  const takeOut = () => { setTaking(false); notForSeason(slot, item); };
+  main.onclick = taking ? takeOut : () => openPicker(slot);
+  badge.onclick = taking ? takeOut : () => keep(slot, item);
+  main.disabled = badge.disabled = taking && isOvershadowed;
+  badge.tabIndex = taking ? -1 : 0;
+  badge.setAttribute("aria-pressed", String(!taking && kept[slot] === item.id));
+  main.setAttribute("aria-label", taking ? `Not for ${seasonName()}: ${fullName(item)}` : `Change ${fullName(item)}`);
+  badge.setAttribute("aria-label", taking ? `Not for ${seasonName()}: ${fullName(item)}` : `Keep ${fullName(item)}`);
   return tile;
 };
 $("#palette").append(...SLOTS.map(() => h("span")));
@@ -479,6 +550,78 @@ $("#show-more").addEventListener("click", () => {
   for (const row of added) animate(row, { opacity: 0, transform: "translateY(12px)" });
   added[0].focus({ preventScroll: true });
 });
+
+/* ---------- another piece in one place ---------- */
+
+// It leaves the outfit in view and stays open, so pieces can be tried on.
+const picker = $("#picker");
+const isBeside = matchMedia("(min-width: 1080px)"); // next to the outfit, not under it
+let picking = null; // { slot, fits, others } while it's open
+
+const WHY = { style: "Another style", untagged: "No style yet", colour: "No colour yet" };
+const pickTitle = (slot) => ({
+  outer: "Pick a jacket or coat", mid: style === "formal" ? "Pick a blazer" : "Pick a sweater or hoodie", top: "Pick a shirt", bottom: "Pick bottoms", shoes: "Pick shoes",
+}[slot]);
+
+const optionOf = (item, note, label, onclick) => h("li", {}, h("button", { type: "button", className: "option", ariaLabel: label, onclick },
+  photo(item), h("span", { className: "option-name", textContent: item.name }), h("span", { className: "option-note", textContent: note })));
+
+const wearOption = ({ item, pieces }) => {
+  const { slot } = picking;
+  const wasKept = Boolean(kept[slot]);
+  wear(pieces);
+  if (wasKept) kept[slot] = item.id;
+  seen.add(keyOf(pieces));
+  render();
+  markOption();
+};
+const markOption = () => picking.fits.forEach(({ item }, index) => $("#options").children[index].firstChild.setAttribute("aria-pressed", String(worn[picking.slot] === item.id)));
+
+/** On a phone, moves the page so that the whole outfit is above the tray. */
+const showBoard = () => {
+  if (isBeside.matches) return;
+  const { top, bottom } = $("#board").getBoundingClientRect();
+  const by = Math.min(top - 8, Math.max(0, bottom + 8 - (innerHeight - picker.offsetHeight)));
+  if (by) scrollBy({ top: by, behavior: stillness.matches ? "instant" : "smooth" });
+};
+
+const openPicker = (slot) => {
+  picking = { slot, ...optionsFor(closet.items, currentPieces(), slot, { season, style }) };
+  setText($("#picker-heading"), pickTitle(slot));
+  $("#options").replaceChildren(
+    ...picking.fits.map((fit) => optionOf(fit.item, fit.score, `${fullName(fit.item)}, ${fit.score} out of 100`, () => wearOption(fit))),
+    ...picking.others.map(({ item, why }) => {
+      const note = WHY[why] || `Not for ${seasonName()}`;
+      const option = optionOf(item, note, `Edit ${fullName(item)}: ${note}`, () => openEntry(item));
+      option.firstChild.classList.add("is-off");
+      return option;
+    }));
+  markOption();
+  for (const one of SLOTS) tiles[one]?.classList.toggle("is-open", one === slot);
+  if (picker.open) animate($("#options"), { opacity: 0 }); else showSheet(picker);
+  $("#options").scrollTo(0, 0);
+  $("#options button").focus({ preventScroll: true });
+  showBoard();
+};
+
+/** Closes it, unless the press was on the outfit: another piece shows its own options, and a pin keeps. */
+const leavePicker = (press = null) => {
+  const isOn = (node, room = 0) => {
+    const { left, right, top, bottom } = node.getBoundingClientRect();
+    return press.clientX > left - room && press.clientX < right + room && press.clientY > top - room && press.clientY < bottom + room;
+  };
+  const slot = press && SLOTS.find((one) => tiles[one]?.isConnected && isOn(tiles[one]));
+  if (slot && isOn(tiles[slot].querySelector(".badge"), 8)) keep(slot, currentPieces()[slot]);
+  else if (slot && slot !== picking.slot) openPicker(slot);
+  else picker.close();
+};
+setUpSheet(picker, { leave: leavePicker, atBottom: "(max-width: 1079px)" });
+picker.addEventListener("close", () => {
+  if (picker.open) return;
+  picking = null;
+  for (const slot of SLOTS) tiles[slot]?.classList.remove("is-open");
+});
+$("#picker-close").addEventListener("click", () => picker.close());
 
 /* ---------- what an outfit's colours do, and what would help ---------- */
 
@@ -619,7 +762,7 @@ const renderOutfit = () => {
   });
   const { length: keeping } = Object.keys(kept);
   setText($("#board-hint"), taking ? `Tap the piece that’s wrong for ${seasonName()}`
-    : keeping ? `Keeping ${keeping} ${keeping === 1 ? "piece" : "pieces"}` : "Tap a piece to keep it");
+    : keeping ? `Keeping ${keeping} ${keeping === 1 ? "piece" : "pieces"}` : "Tap to change, pin to keep");
   setText($("#take-out"), taking ? "Cancel" : `Not for ${seasonName()}`);
   setText($("#verdict"), verdict(score));
   setText($("#score"), `${score} out of 100`);
@@ -816,17 +959,7 @@ nameInput.addEventListener("keydown", (event) => {
 /** What would be lost by closing, as text to compare. */
 const filledIn = () => JSON.stringify([nameInput.value, brandInput.value, editing.image, editing.preview, editing.kind, editing.color, editing.styles, editing.seasons]);
 
-// The phone's Back gesture closes the sheet: it has its own step in the history.
-const openSheet = () => {
-  hideToast();
-  dialog.showModal();
-  if (!history.state?.isSheet) history.pushState({ isSheet: true }, "");
-};
-dialog.addEventListener("close", () => {
-  dialog.style.removeProperty("--drag");
-  if (!dialog.open && history.state?.isSheet) history.back();
-});
-window.addEventListener("popstate", () => { if (dialog.open && !history.state?.isSheet) leaveSheet(); });
+const openSheet = () => showSheet(dialog);
 
 /** Closes without saving. Anything filled in can be brought back. */
 const leaveSheet = () => {
@@ -840,6 +973,7 @@ const leaveSheet = () => {
 /** The add and edit sheet: for a piece, for a new one, or for a suggested one to put on the Missing list. */
 const openEntry = (entry = null, { tagging = false, idea = null } = {}) => {
   stopCrop();
+  picker.close();
   if (editing?.preview) URL.revokeObjectURL(editing.preview);
   if (!entry && !idea && tab === "outfits") openTab("items");
   editing = { entry, key: idea || tab === "wants" ? "wants" : "items", image: entry?.image || null, picture: null, preview: "", original: null, crop: WHOLE, kind: (entry || idea)?.kind || null, color: (entry || idea)?.color || null, styles: entry ? [...(entry.styles || [])] : style ? [style] : [], seasons: entry?.seasons ?? null, tagging };
@@ -1071,45 +1205,9 @@ $("#item-form").addEventListener("submit", async (event) => {
 });
 
 $("#item-close").addEventListener("click", leaveSheet);
-// A crop dragged past the window ends out here too, so the press has to start here to close it.
-let pressedOutside = false;
-dialog.addEventListener("pointerdown", (event) => { pressedOutside = event.target === dialog; });
-dialog.addEventListener("click", (event) => { if (event.target === dialog && pressedOutside) leaveSheet(); });
-dialog.addEventListener("cancel", (event) => {
-  if (event.target !== dialog) return; // closing the photo picker also says cancel
-  event.preventDefault();
-  if (cropping) { stopCrop(); $("#crop-start").focus(); } else leaveSheet();
-});
+setUpSheet(dialog, { leave: leaveSheet, escape: () => { if (cropping) { stopCrop(); $("#crop-start").focus(); } else leaveSheet(); } });
 $("#item-remove").addEventListener("click", () => { dialog.close(); remove(editing.entry); });
 $("#item-skip").addEventListener("click", () => { skipped.add(editing.entry.id); dialog.close(); tagNext(); });
-
-// On a phone the sheet follows a finger on its top edge, and a flick or a long pull closes it.
-const isPhone = matchMedia("(max-width: 720px)");
-const header = $("#item-header");
-let pull = null; // { id, from, by, at, speed }
-header.addEventListener("pointerdown", (event) => {
-  if (!isPhone.matches || pull || event.button || event.target.closest("button")) return;
-  header.setPointerCapture(event.pointerId);
-  pull = { id: event.pointerId, from: event.clientY, by: 0, at: event.timeStamp, speed: 0 };
-  dialog.classList.add("is-dragged");
-});
-header.addEventListener("pointermove", (event) => {
-  if (event.pointerId !== pull?.id) return;
-  const by = Math.max(0, event.clientY - pull.from);
-  const took = event.timeStamp - pull.at;
-  if (took > 0) pull.speed = (by - pull.by) / took;
-  Object.assign(pull, { by, at: event.timeStamp });
-  dialog.style.setProperty("--drag", `${by}px`);
-});
-for (const type of ["pointerup", "pointercancel"]) header.addEventListener(type, (event) => {
-  if (event.pointerId !== pull?.id) return;
-  const { by, speed } = pull;
-  pull = null;
-  dialog.offsetWidth; // lets go from where the finger left it
-  dialog.classList.remove("is-dragged");
-  if (type === "pointerup" && (by > dialog.offsetHeight * 0.3 || (by > 24 && speed > 0.5))) leaveSheet();
-  else dialog.style.removeProperty("--drag");
-});
 
 $("#main-action").addEventListener("click", () => { if ($("#main-action").dataset.does === "shuffle") shuffle(); else openEntry(); });
 for (const button of document.querySelectorAll("#tabs button")) {
@@ -1130,7 +1228,7 @@ const showView = (view) => {
 };
 
 function showLogin(message = "") {
-  if (dialog.open) dialog.close();
+  openedSheet()?.close();
   showView(loginView);
   $("#login-status").textContent = message;
   $("#login-status").dataset.state = message ? "error" : "";
@@ -1180,7 +1278,7 @@ $("#sign-out").addEventListener("click", async () => {
 // Coming back to the page loads what another device may have changed, so an old
 // tab never overwrites it.
 document.addEventListener("visibilitychange", () => {
-  const busy = () => document.hidden || !closet || app.hidden || dirty || saving || dialog.open;
+  const busy = () => document.hidden || !closet || app.hidden || dirty || saving || openedSheet();
   if (busy()) return;
   const before = JSON.stringify(closet);
   request("closet").then(({ closet: saved }) => {

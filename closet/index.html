@@ -25,9 +25,9 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/closet/closet.css?v=14" />
-    <script type="module" src="/closet/theme.mjs?v=14"></script>
-    <script type="module" src="/closet/closet.js?v=14"></script>
+    <link rel="stylesheet" href="/closet/closet.css?v=15" />
+    <script type="module" src="/closet/theme.mjs?v=15"></script>
+    <script type="module" src="/closet/closet.js?v=15"></script>
   </head>
   <body>
     <main class="auth-shell" id="auth-shell">
@@ -121,6 +121,14 @@
         <button class="quiet" id="sign-out" type="button">Sign out</button>
       </footer>
     </div>
+
+    <dialog class="sheet" id="picker" aria-labelledby="picker-heading">
+      <header id="picker-header">
+        <h2 id="picker-heading"></h2>
+        <button class="close-button" type="button" id="picker-close" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button>
+      </header>
+      <ul id="options"></ul>
+    </dialog>
 
     <dialog class="sheet" id="item-dialog" aria-labelledby="item-heading">
       <form id="item-form" autocomplete="off">

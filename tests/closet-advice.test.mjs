@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 
-const load = (path) => import(`${pathToFileURL(`${process.cwd()}/closet/${path}`)}?v=14`);
+const load = (path) => import(`${pathToFileURL(`${process.cwd()}/closet/${path}`)}?v=15`);
 const { colourCalled, colourName, hueHex, read } = await load('colour.mjs');
 const { KINDS, kindOf } = await load('kinds.mjs');
 const { GREAT, LOUD, SEASONS, SLOTS, STYLES, explain, gaps, keyOf, loudness, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, topsWith, wearable } = await load('outfits.mjs');
-const { WHEEL, bestSwap, outfitsWith, placeOnWheel, worthAdding } = await load('advice.mjs');
+const { WHEEL, bestSwap, optionsFor, outfitsWith, placeOnWheel, worthAdding } = await load('advice.mjs');
 
 let made = 0;
 const piece = (kind, colour, styles = [], seasons = null) => ({ id: `p${made += 1}`, name: `My ${colour} ${kind}`, kind, color: colourCalled(colour), styles, seasons });
@@ -90,6 +90,38 @@ for (const season of SEASONS.map(({ id }) => id)) for (const style of [null, ...
   assert.equal(bestSwap(closet, best.pieces, { season, style }), null, `${season} ${style}`);
 }
 assert.ok(swaps > 20);
+
+// Pressing a piece offers everything owned for its place
+for (const season of SEASONS.map(({ id }) => id)) for (const style of [null, ...STYLES.map(({ id }) => id)]) for (let turn = 0; turn < 4; turn += 1) {
+  const { pieces } = makeOutfit(closet, { season, style, random: random(turn + 3) });
+  const choices = wearable(closet, season, style);
+  for (const slot of SLOTS.filter((one) => pieces[one])) {
+    const { fits, others } = optionsFor(closet, pieces, slot, { season, style });
+    assert.equal(fits.length + others.length, closet.filter(({ kind }) => kindOf(kind).slot === slot).length, 'nothing is left out');
+    assert.equal(fits[0].item, pieces[slot], 'what is worn comes first');
+    assert.deepEqual(fits[0].pieces, pieces);
+    assert.ok(fits.slice(2).every(({ score }, index) => score <= fits[index + 1].score), 'then the highest');
+    for (const fit of fits) {
+      assert.equal(fit.score, scoreOutfit(fit.pieces, style));
+      assert.equal(fit.pieces[slot], fit.item);
+      // Only a shirt that can't stay under another layer changes along with it
+      assert.ok(SLOTS.filter((one) => fit.pieces[one] !== pieces[one]).every((one) => one === slot || (slot === 'mid' && one === 'top')));
+      for (const one of SLOTS) if (fit.pieces[one]) assert.ok((one === 'top' ? topsWith(choices, fit.pieces.mid) : choices[one]).includes(fit.pieces[one]), `${season} ${style}: ${fit.pieces[one].name}`);
+    }
+    const swap = bestSwap(closet, pieces, { season, style });
+    if (swap?.slot === slot) assert.equal(fits[1].score, swap.score, 'the suggested swap is the best of them');
+  }
+}
+{
+  const [sweater, blazer, red, dressy, pants] = [piece('sweater', 'grey', ['business']), piece('blazer', 'navy', ['business']), piece('tshirt', 'red', ['casual']), piece('shirt', 'white', ['business']), piece('pants', 'navy', ['business'])];
+  const [slides, runners, loafers, plain] = [piece('sandals', 'black', ['business']), piece('sneakers', 'white', ['casual']), piece('dressshoes', 'black', ['business']), piece('sneakers', 'black')];
+  const mine = [sweater, blazer, red, dressy, pants, slides, runners, loafers, plain, { ...piece('boots', 'brown', ['business']), color: null }];
+  const now = wear(sweater, red, pants, loafers);
+  const context = { season: 'winter', style: 'business' };
+  assert.equal(optionsFor(mine, now, 'mid', context).fits[1].pieces.top, dressy, 'a casual t-shirt can hide under a sweater but not under a blazer');
+  assert.equal(optionsFor(mine.filter((one) => one !== dressy), now, 'mid', context).fits[1].pieces.top, null);
+  assert.deepEqual(optionsFor(mine, now, 'shoes', context).others.map(({ why }) => why), ['season', 'style', 'untagged', 'colour']);
+}
 
 // How many outfits a piece opens up is how many great ones the ranking has with it
 for (const season of SEASONS.map(({ id }) => id)) for (const added of [piece('sneakers', 'black'), piece('sweater', 'cream'), piece('pants', 'grey'), piece('tshirt', 'navy'), piece('coat', 'tan'), piece('blazer', 'grey')]) {

@@ -198,8 +198,13 @@ It's made for a phone first:
   button is Add, or Shuffle on Outfits. What's rarely used is at the top or the end.
 - Long lists in the add and edit sheet (type, brand) stay folded until they're needed.
   The colour, Crop and Replace sit on the picture they belong to.
-- A piece in an outfit has one pin: press it to keep it. One "Not for winter" button
-  serves all of them, and turns the pins into minuses until one is pressed.
+- A piece in an outfit is two buttons: press the piece to pick another for its place, or
+  its pin to keep it. One "Not for winter" button serves all of them, and turns the pins
+  into minuses until one is pressed.
+- The other pieces come up in a tray that covers nothing of the outfit: one row at the
+  bottom of a phone, and over the ranked list from 1080 px wide. It doesn't darken the
+  page and stays open after a press, so pieces can be tried on and compared. Pressing
+  another piece of the outfit shows its options, and pins still work.
 - One choice out of a few slides a filled shape to it. Any number of choices each
   fill in by themselves. Those two never look alike.
 - From 1080 px wide, the ranked list stands beside the outfit it changes.
@@ -215,7 +220,7 @@ The rules behind that:
   are for moving between sections, not for actions, so the main button stands beside
   the bar. [Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons)
   need 44 points to press and a pressed look. [Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets)
-  can be swiped away.
+  can be swiped away, and one that leaves the page usable shouldn't dim it.
 - Nielsen Norman Group: [sheets](https://www.nngroup.com/articles/bottom-sheet/) also
   need a visible close button and must close with Back.
   [Minimalism](https://www.nngroup.com/articles/aesthetic-minimalist-design/) means
@@ -249,7 +254,8 @@ Motion only shows what a press did. The timings are variables at the top of
   on, nothing travels, turns or grows. Colours and fades stay.
 
 Elements stay in the page while what's in them changes (`fill`, `tileOf`, `cardOf`),
-because a replaced element can't animate from where it was. Closing the sheet with
+because a replaced element can't animate from where it was. Both sheets share
+`setUpSheet` for Back, Escape, a press outside and pulling down. Closing the sheet with
 changes offers "Keep editing" instead of asking first.
 
 ### How outfits are picked
@@ -317,6 +323,11 @@ picking one from the list moves it up.
   to 35 degrees), neighbours (analogous, up to 75), opposites (complementary, from 110)
   or mixed. Pressing the verdict unfolds the wheel. Its angles are CIELAB hues with red
   at the top. Neutrals stay inside the circle, and dots that would overlap move apart.
+- The tray for one place (`optionsFor`) lists everything owned for it: what's worn, then
+  the rest by the score the outfit would have. Pieces that can't be worn in this season
+  or style are last and faded, with the reason, and open their Edit sheet. Changing a
+  sweater for a blazer also changes a shirt that could only be worn hidden. A kept place
+  stays kept, with the new piece.
 - The swap tries every other piece in each place that isn't kept and offers the one that
   adds the most, if that's 3 points or more.
 - "Worth adding" adds a piece that isn't there, counts the outfits it would be in that
