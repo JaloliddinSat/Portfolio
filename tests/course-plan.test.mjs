@@ -102,8 +102,10 @@ for (const bad of [
 let stored = null;
 const bucket = {
   async head() { return null; },
-  async get(key) { assert.equal(key, COURSE_PLAN_KEY); return stored === null ? null : { json: async () => JSON.parse(stored), uploaded: new Date() }; },
-  async put(key, body) { assert.equal(key, COURSE_PLAN_KEY); stored = body; },
+  async get(key) { if (key.startsWith('sign-in/')) return null; assert.equal(key, COURSE_PLAN_KEY); return stored === null ? null : { json: async () => JSON.parse(stored), uploaded: new Date() }; },
+  async put(key, body) { if (key.startsWith('sign-in/')) return; assert.equal(key, COURSE_PLAN_KEY); stored = body; },
+  async list() { return { objects: [] }; },
+  async delete() {},
 };
 const env = { RESUMES: bucket, ADMIN_PASSWORD: 'test-password', ADMIN_SESSION_SECRET: 'test-only-session-secret' };
 const call = (route, method = 'GET', body, cookie, origin = 'https://portfolio.test') => admin({

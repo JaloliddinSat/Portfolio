@@ -98,6 +98,19 @@ speed fades smoothly from 80 to 260 ms of stillness, allowing deliberate placeme
 Scrolling never contributes velocity. Cancellation releases without a fling.
 The private debugger shows the last release velocity and sample count.
 
+
+### Signing in
+
+`/admin/`, `/courses/` and `/closet/` share one sign-in, which lasts 8 hours. Wrong
+passwords are limited in `functions/_lib/sign-in-limit.js`: five per network, then one
+every 15 minutes until a day passes without any. The right password clears them.
+
+- Tries are kept in R2 under `sign-in/`, keyed by a signed form of the address. An IPv6
+  network counts as one. Each try is taken before the password is checked, with a
+  conditional write, so many at once can't get past the limit. Without R2, nobody signs in.
+- To let yourself back in sooner, delete the files under `sign-in/` in the bucket.
+- It can't stop slow guessing from many networks. A long password does that.
+
 ## Course planner
 
 `/courses/` is a private degree planner behind the same admin sign-in. The page

@@ -25,7 +25,7 @@ export const constantTimeEqual = (left, right) => {
 export const digest = async (value) =>
   new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
 
-const sign = async (value, secret) => {
+export const sign = async (value, secret) => {
   const key = await crypto.subtle.importKey(
     "raw",
     encoder.encode(secret),

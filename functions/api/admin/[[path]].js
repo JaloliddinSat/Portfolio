@@ -3,6 +3,7 @@ import { COURSE_PLAN_KEY, MAX_COURSE_PLAN_BYTES, validateCoursePlan } from '../.
 import { CLOSET_IMAGE_PREFIX, CLOSET_KEY, MAX_CLOSET_BYTES, MAX_IMAGE_BYTES, imageType, isImageId, removeUnusedImages, validateCloset } from '../../_lib/closet.js';
 
 import { ADMIN_EMAIL, SESSION_TTL_SECONDS, constantTimeEqual, digest, makeSession, isAuthenticated } from '../../_lib/admin-auth.js';
+import { WAIT_MS, forgetTries, takeTry, triesKey } from '../../_lib/sign-in-limit.js';
 
 const COOKIE_NAME = "portfolio_admin_session";
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -14,6 +15,15 @@ const json = (data, status = 200, headers = {}) => Response.json(data, {
 const sameOrigin = (request) => {
   const origin = request.headers.get("Origin");
   return !origin || origin === new URL(request.url).origin;
+};
+
+const tooManyTries = (waitMs) => {
+  const minutes = Math.ceil(waitMs / 60000);
+  return json(
+    { error: waitMs <= 1000 ? "Too many sign-ins at once. Try again in a moment." : `Too many wrong passwords. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.` },
+    429,
+    { "Retry-After": String(Math.ceil(waitMs / 1000)) },
+  );
 };
 
 const currentResume = async (bucket) => {
@@ -43,14 +53,28 @@ export async function onRequest(context) {
       return json({ error: "Invalid sign-in request." }, 400);
     }
 
+    // Without somewhere to count wrong passwords, nobody gets to guess.
+    const unavailable = () => json({ error: "Sign-in is unavailable right now. Please try again." }, 503);
+    if (!env.RESUMES) return unavailable();
+    const key = await triesKey(request, env.ADMIN_SESSION_SECRET);
+    let attempt;
+    try { attempt = await takeTry(env.RESUMES, key); } catch { return unavailable(); }
+    if (attempt.waitMs) return tooManyTries(attempt.waitMs);
+
     const emailMatches = String(body.email || "").trim().toLowerCase() === ADMIN_EMAIL;
     const suppliedDigest = await digest(String(body.password || ""));
     const expectedDigest = await digest(env.ADMIN_PASSWORD);
     const passwordMatches = constantTimeEqual(suppliedDigest, expectedDigest);
 
     if (!emailMatches || !passwordMatches) {
-      return json({ error: "The email or password is incorrect." }, 401);
+      const { triesLeft } = attempt;
+      if (!triesLeft) return tooManyTries(WAIT_MS);
+      const warning = triesLeft <= 2 ? ` ${triesLeft} ${triesLeft === 1 ? "try" : "tries"} left.` : "";
+      return json({ error: `The email or password is incorrect.${warning}`, triesLeft }, 401);
     }
+
+    const forgetting = forgetTries(env.RESUMES, key).catch(() => {});
+    if (context.waitUntil) context.waitUntil(forgetting); else await forgetting;
 
     const session = await makeSession(env.ADMIN_SESSION_SECRET);
     return json(

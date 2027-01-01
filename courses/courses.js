@@ -1023,7 +1023,7 @@ const showLogin = (message = "") => {
   const status = $("#login-status");
   status.textContent = message;
   status.dataset.state = message ? "error" : "";
-  $("#password").focus();
+  $($("#email").value ? "#password" : "#email").focus();
 };
 
 const startApp = (saved) => {

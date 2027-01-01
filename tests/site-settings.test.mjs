@@ -9,7 +9,9 @@ let value = null;
 const bucket = {
   async head() { return null; },
   async get() { return value === null ? null : {json:async()=>JSON.parse(value)}; },
-  async put(key,body) { assert.equal(key,'settings/site.json'); value=body; }
+  async put(key,body) { if(key.startsWith('sign-in/'))return; assert.equal(key,'settings/site.json'); value=body; },
+  async list() { return {objects:[]}; },
+  async delete() {}
 };
 const env={RESUMES:bucket,ADMIN_PASSWORD:'test-password',ADMIN_SESSION_SECRET:'test-only-session-secret'};
 const call = (route,method='GET',body,cookie,origin='https://portfolio.test')=>admin({env,request:new Request('https://portfolio.test/api/admin/'+route,{method,headers:{'Content-Type':'application/json',Origin:origin,...(cookie?{Cookie:cookie}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})})});

@@ -348,7 +348,7 @@ document.querySelector("#logout-button").addEventListener("click", async () => {
   } finally {
     clearSelectedFile();
     showView(loginView);
-    document.querySelector("#password").focus();
+    document.querySelector("#email").focus();
   }
 });
 

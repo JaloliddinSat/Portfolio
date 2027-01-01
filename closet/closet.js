@@ -1,8 +1,8 @@
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=12";
-import { averageColour, colourName } from "./colour.mjs?v=12";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=12";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=12";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=12";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=13";
+import { averageColour, colourName } from "./colour.mjs?v=13";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=13";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=13";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=13";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -1044,7 +1044,7 @@ function showLogin(message = "") {
   showView(loginView);
   $("#login-status").textContent = message;
   $("#login-status").dataset.state = message ? "error" : "";
-  $("#password").focus();
+  $($("#email").value ? "#password" : "#email").focus();
 }
 
 const adopt = (saved) => { closet = { items: saved?.items || [], wants: saved?.wants || [] }; };
