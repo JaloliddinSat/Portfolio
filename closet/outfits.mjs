@@ -9,8 +9,8 @@
 //  - Near misses, like navy with black, look like a mistake.
 //  - The dressier the style, the less strong colour. Business formal is a dark
 //    blazer with matching pants, a light shirt and dark shoes.
-import { colourName, distance, hueGap, read } from "./colour.mjs?v=13";
-import { kindOf } from "./kinds.mjs?v=13";
+import { colourName, distance, hueGap, read } from "./colour.mjs?v=14";
+import { kindOf } from "./kinds.mjs?v=14";
 
 // From the outside in, then down.
 export const SLOTS = ["outer", "mid", "top", "bottom", "shoes"];
@@ -79,7 +79,7 @@ const layersFor = (season, style) => {
 /** The season on a date, north of the equator. */
 export const seasonNow = (date = new Date()) => ["winter", "spring", "summer", "fall"][Math.floor(((date.getMonth() + 1) % 12) / 3)];
 
-const slotOf = (item) => kindOf(item.kind)?.slot || null;
+export const slotOf = (item) => kindOf(item.kind)?.slot || null;
 
 /**
  * Whether it hides the shirt under it, so that shirt can be of any style and season.
@@ -148,7 +148,7 @@ const tooCasual = ({ shoes, mid, top, bottom }) => {
 // Two pictures of one suit rarely average to exactly the same colour.
 const SAME_CLOTH = 8;
 const isSameCloth = remembered((hexA, hexB) => distance(read(hexA), read(hexB)) < SAME_CLOTH);
-const isAlike = remembered((hexA, hexB) => distance(read(hexA), read(hexB)) < 14);
+export const isAlike = remembered((hexA, hexB) => distance(read(hexA), read(hexB)) < 14);
 const isSuit = ({ mid, bottom }) => mid?.kind === "blazer" && bottom?.kind === "pants" && isSameCloth(mid.color, bottom.color);
 // Dark shoes and coats go with a dark suit without any contrast, except brown with black.
 const isDarkPair = remembered((hexA, hexB) => {
@@ -194,37 +194,70 @@ export const scoreOutfit = (pieces, style = null) => {
   return Math.round(clamp(score) * 100);
 };
 
-export const verdict = (score) => (score >= 86 ? "Great match" : score >= 76 ? "Good match" : score >= 65 ? "Okay match" : "Weak match");
+export const GREAT = 86;
+export const verdict = (score) => (score >= GREAT ? "Great match" : score >= 76 ? "Good match" : score >= 65 ? "Okay match" : "Weak match");
 
 const BE_PLURAL = new Set(["bottom", "shoes"]);
 const called = (slot, item) => `${colourName(item.color)} ${kindOf(item.kind).label.toLowerCase()}`;
 
-/** A few plain sentences on why the colours do or don't work. */
+export const LOUD = 0.42; // from here on a colour is a real one and not a neutral
+const isLoud = (item) => loudness(item.color) > LOUD;
+const FAMILY = 35; // degrees on the colour wheel, as are the next two
+const NEIGHBOURS = 75;
+const OPPOSITES = 110;
+
+/** The two strong colours that are furthest apart on the colour wheel, and how far. */
+const furthest = (loud) => loud
+  .flatMap((one, index) => loud.slice(index + 1).map((two) => ({ one, two, gap: hueGap(read(one.color), read(two.color)) })))
+  .sort((a, b) => b.gap - a.gap)[0];
+
+const RECIPES = {
+  neutral: ["All neutral", "Black, white, grey, navy, denim and browns go with anything. What counts is light against dark."],
+  hint: ["Neutrals and a hint of colour", "Neutrals on the outside go with anything, so the colour underneath is free to be bold."],
+  accent: ["One colour and neutrals", "Style guides call this an accent colour. One piece leads and neutrals carry the rest. It’s the easiest mix to get right."],
+  tonal: ["Shades of one colour", "Colour theory calls this monochromatic. It works best with a clear step from light to dark."],
+  neighbours: ["Neighbouring colours", "Colour theory calls this analogous. In studies, people like two colours better the closer they sit on the wheel."],
+  opposites: ["Opposite colours", "Colour theory calls this complementary. It’s the boldest mix, and easier when one of the two leads."],
+  mixed: ["Mixed colours", "Neither neighbours nor opposites, so they pull in different directions. A neutral in place of one would calm it."],
+};
+/** The colour theory an outfit follows: { id, name, about }. Says the same as `explain`. */
+export const recipeOf = ({ outer, mid, top, bottom, shoes }) => {
+  const under = overshadows(mid) ? top : null;
+  const clothes = [outer, mid || top, under ? null : mid && top, bottom].filter(Boolean);
+  const loud = [...clothes, shoes].filter((item) => item && isLoud(item));
+  const isFamily = clothes.length > 1 && clothes.every(({ color }) => read(color).c >= 8 && clothes.every((other) => hueGap(read(color), read(other.color)) <= FAMILY));
+  const pick = () => {
+    if (loud.length === 1) return "accent";
+    if (!loud.length) return under && isLoud(under) ? "hint" : isFamily ? "tonal" : "neutral";
+    const { gap } = furthest(loud);
+    return gap <= FAMILY ? "tonal" : gap <= NEIGHBOURS ? "neighbours" : gap >= OPPOSITES ? "opposites" : "mixed";
+  };
+  const id = pick();
+  return { id, name: RECIPES[id][0], about: RECIPES[id][1] };
+};
+
+/** A few plain sentences on why the colours do or don't work, to follow the recipe's name. */
 export const explain = (pieces, style = null) => {
   const { mid, top, bottom } = pieces;
   const body = mid || top;
   const isBlazer = mid?.kind === "blazer";
   const under = overshadows(mid) ? top : null; // barely shows
-  const isLoud = (item) => loudness(item.color) > 0.42;
   const loud = SLOTS.filter((slot) => pieces[slot] && pieces[slot] !== under).map((slot) => [slot, pieces[slot]]).filter(([, item]) => isLoud(item));
   const lines = [];
   if (loud.length === 0 && under && isLoud(under)) {
-    lines.push(`Neutral colours outside, with a hint of ${colourName(under.color)} from the ${kindOf(under.kind).label.toLowerCase()} underneath.`);
+    lines.push(`There’s a hint of ${colourName(under.color)} from the ${kindOf(under.kind).label.toLowerCase()} underneath.`);
   } else if (loud.length === 0) {
-    lines.push("All neutral colours, which go together easily.");
+    lines.push("They go together easily.");
   } else if (loud.length === 1) {
     const [slot, item] = loud[0];
-    lines.push(`The ${called(slot, item)} ${BE_PLURAL.has(slot) ? "are" : "is"} the one real colour. The rest is neutral.`);
+    lines.push(`The ${called(slot, item)} ${BE_PLURAL.has(slot) ? "are" : "is"} the one real colour.`);
   } else {
-    const [one, two] = loud
-      .flatMap((first, index) => loud.slice(index + 1).map((second) => [first[1], second[1]]))
-      .sort(([a, b], [c, d]) => pairScore(a.color, b.color) - pairScore(c.color, d.color))[0];
+    const { one, two, gap } = furthest(loud.map(([, item]) => item));
     const names = [colourName(one.color), colourName(two.color)];
-    const gap = hueGap(read(one.color), read(two.color));
     const both = names[0] === names[1] ? `The ${names[0]} pieces` : `${names[0][0].toUpperCase()}${names[0].slice(1)} and ${names[1]}`;
-    if (gap <= 35) lines.push(`${both} are from the same colour family.`);
-    else if (gap <= 75) lines.push(`${both} sit close together on the colour wheel.`);
-    else if (gap >= 110) lines.push(`${both} are opposites on the colour wheel, which is bold and harder to pull off.`);
+    if (gap <= FAMILY) lines.push(`${both} are from the same colour family.`);
+    else if (gap <= NEIGHBOURS) lines.push(`${both} sit close together on the colour wheel.`);
+    else if (gap >= OPPOSITES) lines.push(`${both} sit across from each other on the colour wheel, which is harder to pull off.`);
     else lines.push(`${both} compete with each other.`);
   }
   const upper = mid ? kindOf(mid.kind).label.toLowerCase() : "top";
@@ -313,7 +346,7 @@ const stacksFor = (season, style, choices, kept) => {
 };
 
 /** What can be worn and in which layers, with the kept pieces as the only choice for their slot. */
-const prepare = (items, { season, style, kept }) => {
+export const prepare = (items, { season, style, kept }) => {
   const choices = wearable(items, season, style);
   const pin = (slot, id) => {
     const isKept = choices[slot].some((item) => item.id === id);
@@ -344,6 +377,17 @@ const contenders = (mid, shirts) => {
   return rated.filter(({ loud }) => loud < quietest && ((quietest = loud), true)).map(({ top }) => top);
 };
 
+/** What each outfit starts from: what shows on top, the slots to add, and the shirts that could be hidden under it. */
+export const startsOf = ({ choices, stacks }) => [...new Map(stacks.map((stack) => [stack.join(), stack])).values()].flatMap((stack) => {
+  const rest = ["bottom", "shoes", ...(stack.includes("outer") ? ["outer"] : [])].filter((slot) => choices[slot].length);
+  if (!stack.includes("mid")) return choices.top.map((top) => ({ pieces: { ...NOTHING, top }, rest, hidden: [] }));
+  return choices.mid.filter((mid) => !stack.includes("top") || topsWith(choices, mid).length).map((mid) => ({
+    pieces: { ...NOTHING, mid },
+    rest: stack.includes("top") && !overshadows(mid) ? ["bottom", "top", ...rest.slice(1)] : rest,
+    hidden: stack.includes("top") && overshadows(mid) ? contenders(mid, choices.under) : [],
+  }));
+});
+
 // Up to this many possible outfits, a ranking compares every one. Beyond it, only the
 // best unfinished ones get the next piece, which hardly ever misses any.
 const MOST_COMPARED = 60000;
@@ -355,17 +399,7 @@ const MOST_COMPARED = 60000;
 export const rankOutfits = (items, { season, style = null, kept = {}, limit = 12 }) => {
   if (gaps(items, season, style).must.length) return [];
   const { choices, stacks } = prepare(items, { season, style, kept });
-
-  // Each start is what shows on top, with the slots to add and the shirts that could be hidden under it.
-  const starts = [...new Map(stacks.map((stack) => [stack.join(), stack])).values()].flatMap((stack) => {
-    const rest = ["bottom", "shoes", ...(stack.includes("outer") ? ["outer"] : [])].filter((slot) => choices[slot].length);
-    if (!stack.includes("mid")) return choices.top.map((top) => ({ pieces: { ...NOTHING, top }, rest, hidden: [] }));
-    return choices.mid.filter((mid) => !stack.includes("top") || topsWith(choices, mid).length).map((mid) => ({
-      pieces: { ...NOTHING, mid },
-      rest: stack.includes("top") && !overshadows(mid) ? ["bottom", "top", ...rest.slice(1)] : rest,
-      hidden: stack.includes("top") && overshadows(mid) ? contenders(mid, choices.under) : [],
-    }));
-  });
+  const starts = startsOf({ choices, stacks });
   const possible = starts.reduce((sum, { rest }) => sum + rest.reduce((count, slot) => count * choices[slot].length, 1), 0);
   const widest = Math.max(...SLOTS.map((slot) => choices[slot].length));
   const width = possible <= MOST_COMPARED ? Infinity : Math.max(4, Math.floor(MOST_COMPARED / (starts.length * widest)));

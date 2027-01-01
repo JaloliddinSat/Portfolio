@@ -1,8 +1,9 @@
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=13";
-import { averageColour, colourName } from "./colour.mjs?v=13";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=13";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=13";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=13";
+import { RED, bestSwap, placeOnWheel, worthAdding } from "./advice.mjs?v=14";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=14";
+import { averageColour, colourName, hueHex } from "./colour.mjs?v=14";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=14";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=14";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=14";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -479,6 +480,90 @@ $("#show-more").addEventListener("click", () => {
   added[0].focus({ preventScroll: true });
 });
 
+/* ---------- what an outfit's colours do, and what would help ---------- */
+
+const wheel = $("#wheel");
+wheel.style.setProperty("--hues", `conic-gradient(${Array.from({ length: 25 }, (_, step) => hueHex(RED + step * 15)).join(", ")})`);
+const dots = Object.fromEntries(SLOTS.map((slot) => [slot, h("span")]));
+wheel.append(...Object.values(dots));
+
+const drawRecipe = (pieces) => {
+  const { name, about } = recipeOf(pieces);
+  setText($("#recipe"), `${name}.`);
+  setText($("#recipe-about"), about);
+  const radius = 80;
+  const places = new Map(placeOnWheel(pieces).map((place) => [place.slot, place]));
+  for (const slot of SLOTS) {
+    const place = places.get(slot);
+    dots[slot].classList.toggle("is-on", Boolean(place));
+    if (!place) continue;
+    dots[slot].style.background = pieces[slot].color;
+    dots[slot].style.transform = `translate(${(place.x * radius).toFixed(1)}px, ${(place.y * radius).toFixed(1)}px) scale(${(place.size * radius / 10).toFixed(2)})`;
+  }
+};
+$("#recipe-toggle").addEventListener("click", ({ currentTarget: toggle }) => {
+  const isOpening = toggle.getAttribute("aria-expanded") === "false";
+  toggle.setAttribute("aria-expanded", String(isOpening));
+  // Once it's as tall as it gets, it comes out from under the bar at the bottom.
+  const fold = $("#recipe-fold");
+  Promise.all(fold.getAnimations().map(({ finished }) => finished)).then(() => {
+    if (toggle.getAttribute("aria-expanded") === "true") fold.scrollIntoView({ block: "nearest", behavior: stillness.matches ? "instant" : "smooth" });
+  }).catch(() => {}); // pressed again halfway
+});
+
+/** What goes in a suggestion: a picture or a colour, then two lines. */
+const tip = (look, title, why) => [look, h("span", { className: "tip-text" }, h("span", { textContent: title }), h("span", { textContent: why }))];
+const colourTile = (color) => { const tile = h("span", { className: "colour" }); tile.style.background = color; return tile; };
+
+/** The one swap that helps this outfit most, when there is one. */
+const drawSwap = (pieces) => {
+  const button = $("#swap");
+  const swap = taking ? null : bestSwap(closet.items, pieces, { season, style, kept });
+  const wasHidden = button.hidden;
+  button.hidden = !swap;
+  if (!swap) return;
+  const { slot, item, gain } = swap;
+  const of = JSON.stringify([item, pieces[slot].name, gain]);
+  button.onclick = () => {
+    wear(swap.pieces);
+    seen.add(keyOf(swap.pieces));
+    render();
+    if ($("#board").getBoundingClientRect().top < 0) scrollTo({ top: 0, behavior: stillness.matches ? "instant" : "smooth" });
+  };
+  if (button.dataset.of !== of) {
+    button.dataset.of = of;
+    button.replaceChildren(...tip(photo(item), `Try ${item.name}`, `${gain} points better than ${pieces[slot].name}`));
+    if (!wasHidden) for (const child of button.children) animate(child, { opacity: 0 });
+  }
+  if (wasHidden) animate(button, { opacity: 0, transform: "translateY(8px)" });
+};
+
+let worth = ""; // the closet, season and style that the list below was worked out for
+const drawWorth = (found) => {
+  $("#worth").hidden = !found.length;
+  setText($("#worth-for"), `for ${seasonName()}${style ? ` in ${styleOf(style).label}` : ""}`);
+  $("#worth-list").replaceChildren(...found.map(({ want, idea, count }) => {
+    const more = `${count} more great ${count === 1 ? "outfit" : "outfits"}`;
+    return h("li", {}, h("button", { type: "button", className: "tip", onclick: () => (want ? openEntry(want) : openEntry(null, { idea })) },
+      ...(want ? tip(photo(want), want.name, `${more}, on your Missing list`) : tip(colourTile(idea.color), idea.name, more))));
+  }));
+};
+/** Works out what's worth adding a little at a time, once the outfit is there, so nothing waits for it. */
+const findWorth = () => {
+  const of = JSON.stringify([closet.items, closet.wants, season, style]);
+  if (worth === of) return;
+  worth = of;
+  const work = worthAdding(closet.items, closet.wants, { season, style });
+  const step = () => {
+    if (worth !== of) return;
+    const until = performance.now() + 8;
+    let turn;
+    do turn = work.next(); while (!turn.done && performance.now() < until);
+    if (turn.done) drawWorth(turn.value); else setTimeout(step);
+  };
+  setTimeout(step, MOVE.duration);
+};
+
 $("#seasons").append(...SEASONS.map(({ id, label }) => {
   const button = h("button", { type: "button", onclick: () => { if (season === id) return; season = id; setTaking(false); startOver(); render(); } }, steady(label));
   button.dataset.season = id;
@@ -538,10 +623,13 @@ const renderOutfit = () => {
   setText($("#take-out"), taking ? "Cancel" : `Not for ${seasonName()}`);
   setText($("#verdict"), verdict(score));
   setText($("#score"), `${score} out of 100`);
+  drawRecipe(pieces);
   setText($("#reason"), explain(pieces, style));
+  drawSwap(pieces);
   $("#still-need").hidden = !nice.length;
   setText($("#still-need"), `For a full ${seasonName()} outfit you still need ${inWords(nice)}${where}.`);
   drawRanking(pieces, score);
+  findWorth();
 };
 
 /* ---------- pictures ---------- */
@@ -749,25 +837,26 @@ const leaveSheet = () => {
   if (isLost) showToast("Closed without saving", "Keep editing", () => { if (editing === current && !dialog.open) openSheet(); });
 };
 
-const openEntry = (entry = null, { tagging = false } = {}) => {
+/** The add and edit sheet: for a piece, for a new one, or for a suggested one to put on the Missing list. */
+const openEntry = (entry = null, { tagging = false, idea = null } = {}) => {
   stopCrop();
   if (editing?.preview) URL.revokeObjectURL(editing.preview);
-  if (!entry && tab === "outfits") openTab("items");
-  editing = { entry, key: tab === "wants" ? "wants" : "items", image: entry?.image || null, picture: null, preview: "", original: null, crop: WHOLE, kind: entry?.kind || null, color: entry?.color || null, styles: entry ? [...(entry.styles || [])] : style ? [style] : [], seasons: entry?.seasons ?? null, tagging };
+  if (!entry && !idea && tab === "outfits") openTab("items");
+  editing = { entry, key: idea || tab === "wants" ? "wants" : "items", image: entry?.image || null, picture: null, preview: "", original: null, crop: WHOLE, kind: (entry || idea)?.kind || null, color: (entry || idea)?.color || null, styles: entry ? [...(entry.styles || [])] : style ? [style] : [], seasons: entry?.seasons ?? null, tagging };
   const left = tagging ? toTag().length : 0;
-  $("#item-heading").textContent = tagging ? `Pick a style${left > 1 ? ` (${left} left)` : ""}` : entry ? "Edit" : tab === "items" ? "Add to clothes" : "Add to missing";
+  $("#item-heading").textContent = tagging ? `Pick a style${left > 1 ? ` (${left} left)` : ""}` : entry ? "Edit" : editing.key === "items" ? "Add to clothes" : "Add to missing";
   $("#paste-help").textContent = onPhone
     ? "Hold down on a picture online, tap Copy, then tap here."
     : `Right-click a picture online, choose Copy image, then press ${pasteKeys}.`;
   $("#item-remove").hidden = !entry || tagging;
   $("#item-skip").hidden = !tagging;
-  nameInput.value = entry?.name || "";
+  nameInput.value = (entry || idea)?.name || "";
   brandInput.value = entry?.brand || "";
   showMessage("");
   drawPicture();
   drawChoices();
   drawBrands();
-  openFold(entry ? "" : "kind", { reveal: false }); // the picture comes first
+  openFold(editing.kind || entry ? "" : "kind", { reveal: false }); // the picture comes first
   editing.opened = filledIn();
   openSheet();
   $("#item-form").scrollTop = 0;
@@ -970,6 +1059,7 @@ $("#item-form").addEventListener("submit", async (event) => {
     if (editing === current) dialog.close();
     changed();
     if (current.tagging) tagNext();
+    else if (tab === "outfits") { if (!current.entry) showToast(`Added ${name} to Missing`); }
     else if (!current.entry) cards.get(next.id)?.node.scrollIntoView({ block: "center", behavior: stillness.matches ? "instant" : "smooth" });
   } catch (error) {
     if (error.status === 401) { reopen = true; showLogin(EXPIRED); }

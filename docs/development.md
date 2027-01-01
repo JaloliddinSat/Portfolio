@@ -203,6 +203,8 @@ It's made for a phone first:
 - One choice out of a few slides a filled shape to it. Any number of choices each
   fill in by themselves. Those two never look alike.
 - From 1080 px wide, the ranked list stands beside the outfit it changes.
+- What explains or suggests stays out of the way: the colour wheel is folded under the
+  verdict, a swap only shows when one helps, and "Worth adding" comes last.
 
 The rules behind that:
 
@@ -305,6 +307,26 @@ get the next piece; that gave the same list as scoring everything on random clos
 of up to 78 pieces. Picking a season or style shows the best outfit first, and
 picking one from the list moves it up.
 
+### What it suggests
+
+`closet/advice.mjs` uses the same score, so it can't disagree with the outfits.
+
+- The colour recipe (`recipeOf` in `closet/outfits.mjs`) names the theory an outfit
+  follows, from its strong colours and how far apart they are on the colour wheel: all
+  neutral, one colour and neutrals (an accent), shades of one colour (monochromatic, up
+  to 35 degrees), neighbours (analogous, up to 75), opposites (complementary, from 110)
+  or mixed. Pressing the verdict unfolds the wheel. Its angles are CIELAB hues with red
+  at the top. Neutrals stay inside the circle, and dots that would overlap move apart.
+- The swap tries every other piece in each place that isn't kept and offers the one that
+  adds the most, if that's 3 points or more.
+- "Worth adding" adds a piece that isn't there, counts the outfits it would be in that
+  score 86 or more, and lists the highest. It does that for the Missing list and for
+  common colours of each type (`SHOPS`, my own judgement): at most three of each, every
+  idea another part of an outfit and, where it can, another colour. It works in steps of
+  8 ms after the outfit is drawn. Pressing an idea opens the Add sheet for Missing.
+
+It only knows colour, type, style and season, not fit, fabric or patterns.
+
 The colour rules come from these. The weights are my own reading of them, not measured:
 
 - [Gray et al. 2014](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0102772):
@@ -332,7 +354,8 @@ Browsers keep these files for hours, so raise every `?v=` in `closet/` together
 when any of them changes.
 
 Tests: `node tests/closet.test.mjs`, `node tests/closet-brands.test.mjs`,
-`node tests/closet-outfits.test.mjs` and `node tests/closet-crop.test.mjs`.
+`node tests/closet-outfits.test.mjs`, `node tests/closet-advice.test.mjs` and
+`node tests/closet-crop.test.mjs`.
 
 ## Testing the private pages
 

@@ -1,0 +1,164 @@
+// What the Outfits tab suggests: where an outfit's colours sit on the colour wheel, the
+// one swap that helps it most, and which new pieces would open up the most outfits.
+// It all comes from the same score as the outfits themselves.
+
+import { colourCalled, colourName, read } from "./colour.mjs?v=14";
+import { kindOf } from "./kinds.mjs?v=14";
+import { GREAT, LOUD, SLOTS, gaps, hasStyle, isAlike, loudness, overshadows, prepare, scoreOutfit, seasonsOf, slotOf, startsOf, topsWith, wearable } from "./outfits.mjs?v=14";
+
+/* ---------- the colour wheel ---------- */
+
+// Parts of the wheel's radius. Neutrals stay inside the inner circle, and real
+// colours nearer the edge the stronger they are.
+export const WHEEL = { inner: 0.44, dot: 0.13, hint: 0.085, from: 0.56, to: 0.72 };
+export const RED = 40; // the hue angle at the top of the wheel
+
+/**
+ * Where each piece goes: [{ slot, x, y, size }], from -1 to 1 with the middle at 0.
+ * Dots that would overlap move apart. An overshadowed shirt gets a smaller one.
+ */
+export const placeOnWheel = (pieces) => {
+  const dots = SLOTS.filter((slot) => pieces[slot]).map((slot, index) => {
+    const { color } = pieces[slot];
+    const loud = loudness(color);
+    const isNeutral = loud <= LOUD;
+    const size = slot === "top" && overshadows(pieces.mid) ? WHEEL.hint : WHEEL.dot;
+    const [least, most] = isNeutral ? [0, WHEEL.inner - size - 0.02] : [WHEEL.from, WHEEL.to];
+    const far = isNeutral ? (loud / LOUD) * most : least + ((loud - LOUD) / (1 - LOUD)) * (most - least);
+    const turn = (read(color).h - RED) * Math.PI / 180;
+    // A little apart to begin with, so that two in the same place have a way to go.
+    return { slot, size, least, most, x: Math.sin(turn) * far + Math.cos(index * 2.4) * 0.01, y: -Math.cos(turn) * far + Math.sin(index * 2.4) * 0.01 };
+  });
+  for (let round = 0; round < 80; round += 1) {
+    dots.forEach((one, index) => dots.slice(index + 1).forEach((two) => {
+      const [x, y] = [two.x - one.x, two.y - one.y];
+      const apart = Math.hypot(x, y) || 0.001;
+      const push = Math.max(0, one.size + two.size + 0.02 - apart) / 2 / apart;
+      one.x -= x * push; one.y -= y * push; two.x += x * push; two.y += y * push;
+    }));
+    for (const dot of dots) {
+      const far = Math.hypot(dot.x, dot.y) || 0.001;
+      const scale = Math.min(dot.most, Math.max(dot.least, far)) / far;
+      dot.x *= scale; dot.y *= scale;
+    }
+  }
+  return dots.map(({ slot, x, y, size }) => ({ slot, x, y, size }));
+};
+
+/* ---------- one swap ---------- */
+
+const WORTH_IT = 3; // points a swap has to add
+
+/** The piece to change for the highest score, all else staying: { slot, item, pieces, score, gain }, or null. */
+export const bestSwap = (items, pieces, { season, style = null, kept = {} }) => {
+  const choices = wearable(items, season, style);
+  const now = scoreOutfit(pieces, style);
+  let best = null;
+  for (const slot of SLOTS) {
+    if (!pieces[slot] || kept[slot]) continue;
+    for (const item of slot === "top" ? topsWith(choices, pieces.mid) : choices[slot]) {
+      const next = { ...pieces, [slot]: item };
+      if (slot === "mid" && pieces.top && !topsWith(choices, item).some(({ id }) => id === pieces.top.id)) continue;
+      const score = scoreOutfit(next, style);
+      if (score >= now + WORTH_IT && score > (best?.score || 0)) best = { slot, item, pieces: next, score, gain: score - now };
+    }
+  }
+  return best;
+};
+
+/* ---------- what's worth adding ---------- */
+
+// Colours that each type is easy to find in, the most useful first.
+const SHOPS = {
+  coat: ["black", "navy", "dark grey", "tan", "grey", "beige", "olive", "brown"],
+  jacket: ["black", "navy", "olive", "dark grey", "tan", "grey", "beige", "brown"],
+  sweater: ["grey", "navy", "cream", "black", "light grey", "beige", "dark grey", "brown", "olive", "burgundy", "dark green", "light blue"],
+  blazer: ["navy", "dark grey", "grey", "black"],
+  tshirt: ["white", "black", "grey", "navy", "cream", "light grey", "olive", "light blue", "burgundy"],
+  shirt: ["white", "light blue", "light grey", "cream", "navy", "black"],
+  jeans: ["denim blue", "light blue"],
+  pants: ["black", "navy", "grey", "beige", "dark grey", "light grey", "olive", "brown", "cream"],
+  shorts: ["beige", "navy", "black", "grey", "olive", "denim blue", "light grey", "cream"],
+  sneakers: ["white", "black", "grey", "cream", "beige", "brown"],
+  dressshoes: ["black", "dark brown", "brown", "tan"],
+};
+/** The types to suggest for each part of an outfit. */
+const typesFor = (season, style) => {
+  const isSummer = season === "summer";
+  if (style === "formal") return { outer: season === "winter" ? ["coat"] : [], mid: ["blazer"], top: ["shirt"], bottom: ["pants"], shoes: ["dressshoes"] };
+  const isBusiness = style === "business";
+  return {
+    outer: isSummer ? [] : season === "winter" ? ["coat"] : ["jacket"],
+    mid: isSummer ? [] : ["sweater"],
+    top: isBusiness ? ["shirt"] : ["tshirt"],
+    bottom: isBusiness ? ["pants"] : isSummer ? ["shorts"] : ["pants", "jeans"],
+    shoes: isBusiness ? ["dressshoes"] : ["sneakers"],
+  };
+};
+
+/** How many great outfits a new piece would be seen in, and how good those are together. */
+export const outfitsWith = (items, piece, { season, style = null }) => {
+  const result = { count: 0, total: 0 };
+  const slot = slotOf(piece);
+  const all = [...items, piece];
+  if (!slot || gaps(all, season, style).must.length || !wearable(all, season, style)[slot].includes(piece)) return result;
+  const ready = prepare(all, { season, style, kept: { [slot]: piece.id } });
+  for (const { pieces, rest, hidden } of startsOf(ready)) {
+    // Another shirt under the same sweater looks like the same outfit.
+    if (slot === "top" && hidden.length) continue;
+    const add = (unfinished, index) => {
+      if (index < rest.length) { for (const item of ready.choices[rest[index]]) add({ ...unfinished, [rest[index]]: item }, index + 1); return; }
+      const score = hidden.length ? Math.max(...hidden.map((top) => scoreOutfit({ ...unfinished, top }, style))) : scoreOutfit(unfinished, style);
+      if (score >= GREAT) { result.count += 1; result.total += score; }
+    };
+    add(pieces, 0);
+  }
+  return result;
+};
+
+const IDEAS = 3;
+const mostFirst = (a, b) => b.count - a.count || b.total - a.total;
+const useful = (found) => found.filter(({ count }) => count).sort(mostFirst);
+
+/**
+ * The pieces that would open up the most great outfits, the most first: up to three
+ * from the Missing list as `{ want, count }`, and up to three ideas, each for another
+ * part of an outfit, as `{ idea: { name, kind, color }, count }`. A generator, so that
+ * a page can do it bit by bit.
+ */
+export function* worthAdding(items, wants, { season, style = null }) {
+  const rated = [];
+  for (const want of wants) {
+    if (!want.color || !slotOf(want) || !hasStyle(want, style) || !seasonsOf(want).includes(season)) continue;
+    rated.push({ want, ...outfitsWith(items, want, { season, style }) });
+    yield;
+  }
+  const choices = wearable(items, season, style);
+  const parts = []; // what was tried for each part of an outfit
+  for (const [slot, types] of Object.entries(typesFor(season, style))) {
+    const isThere = (kind, color) => items.some((item) => item.color && slotOf(item) === slot && isAlike(item.color, color)
+      && (item.kind === kind || choices[slot].includes(item)) && (!item.styles?.length || hasStyle(item, style)))
+      || rated.some(({ want }) => slotOf(want) === slot && isAlike(want.color, color));
+    // A suit needs the very same cloth, so its other half takes its colour from the one owned.
+    const cloth = style !== "formal" ? [] : slot === "bottom" ? choices.mid : slot === "mid" ? choices.bottom.filter(({ kind }) => kind === "pants") : [];
+    const tried = [];
+    for (const kind of types) {
+      for (const color of [...cloth.map((item) => item.color), ...SHOPS[kind].map(colourCalled)]) {
+        if (isThere(kind, color)) continue;
+        const name = `${colourName(color)} ${kindOf(kind).label.toLowerCase()}`;
+        const idea = { id: `idea-${slot}`, name: name[0].toUpperCase() + name.slice(1), kind, color };
+        tried.push({ idea, ...outfitsWith(items, { ...idea, styles: style ? [style] : [], seasons: null }, { season, style }) });
+        yield;
+      }
+    }
+    // Nothing to add when something on the Missing list does at least as much.
+    const [best] = useful(tried);
+    if (best && !rated.some(({ want, count }) => slotOf(want) === slot && count >= best.count)) parts.push(useful(tried));
+  }
+  // Each idea is another colour as well, since three beige pieces aren't much of a choice.
+  const ideas = [];
+  for (const tried of parts.sort(([a], [b]) => mostFirst(a, b)).slice(0, IDEAS)) {
+    ideas.push(tried.find(({ idea }) => !ideas.some((other) => isAlike(other.idea.color, idea.color))) || tried[0]);
+  }
+  return [...useful(rated).slice(0, IDEAS), ...ideas].sort(mostFirst);
+}

@@ -25,9 +25,9 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/closet/closet.css?v=13" />
-    <script type="module" src="/closet/theme.mjs?v=13"></script>
-    <script type="module" src="/closet/closet.js?v=13"></script>
+    <link rel="stylesheet" href="/closet/closet.css?v=14" />
+    <script type="module" src="/closet/theme.mjs?v=14"></script>
+    <script type="module" src="/closet/closet.js?v=14"></script>
   </head>
   <body>
     <main class="auth-shell" id="auth-shell">
@@ -86,16 +86,30 @@
                 <p id="board-hint"></p>
                 <button class="quiet" type="button" id="take-out"></button>
               </div>
-              <div class="match" aria-live="polite">
-                <h2><span id="verdict"></span> <span id="score"></span></h2>
-                <p id="reason"></p>
-                <p id="still-need" hidden></p>
+              <div class="match">
+                <div class="verdict" aria-live="polite">
+                  <h2><button type="button" id="recipe-toggle" aria-expanded="false" aria-controls="recipe-fold"><span id="verdict"></span> <span id="score"></span><svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4 4 4-4" /></svg></button></h2>
+                  <p><span id="recipe"></span> <span id="reason"></span></p>
+                  <p id="still-need" hidden></p>
+                </div>
+                <div class="fold" id="recipe-fold"><div><div class="recipe">
+                  <div class="wheel" id="wheel" aria-hidden="true"></div>
+                  <div>
+                    <p id="recipe-about"></p>
+                    <p>On the wheel, neutrals sit in the middle and strong colours near the edge.</p>
+                  </div>
+                </div></div></div>
+                <button class="tip" type="button" id="swap" hidden></button>
               </div>
             </div>
             <section id="ranking" aria-label="Best outfits">
               <h2>Best outfits <span id="ranking-with"></span></h2>
               <ul id="ranking-list"></ul>
               <button class="chip" type="button" id="show-more">Show more</button>
+            </section>
+            <section id="worth" aria-label="Worth adding" hidden>
+              <h2>Worth adding <span id="worth-for"></span></h2>
+              <ul id="worth-list"></ul>
             </section>
           </div>
         </section>

@@ -71,7 +71,7 @@ for (const top of Object.keys(C)) for (const bottom of Object.keys(C)) {
 assert.equal(verdict(score('burgundy', 'grey', 'white')), 'Great match');
 assert.equal(verdict(score('red', 'green', 'white')), 'Weak match');
 assert.match(explain(wear('burgundy', 'grey', 'white')), /burgundy t-shirt is the one real colour/);
-assert.match(explain(wear('red', 'green', 'white')), /opposites/);
+assert.match(explain(wear('red', 'green', 'white')), /across from each other on the colour wheel/);
 
 // A shirt under a hoodie barely shows, so it matters less than one worn alone
 const layered = (top, mid, bottom, shoes, outer) => ({ ...wear(top, bottom, shoes), mid: mid && { id: 'm', kind: 'hoodie', color: C[mid] }, outer: outer ? { id: 'o', kind: 'jacket', color: C[outer] } : null });

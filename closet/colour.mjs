@@ -41,6 +41,9 @@ export const read = (hex) => {
 export const distance = (one, two) => Math.hypot(one.l - two.l, one.a - two.a, one.b - two.b);
 export const hueGap = (one, two) => { const gap = Math.abs(one.h - two.h); return Math.min(gap, 360 - gap); };
 
+/** A soft version of the hue at an angle, for drawing a colour wheel. */
+export const hueHex = (angle) => labToHex([68, 46 * Math.cos(angle * Math.PI / 180), 46 * Math.sin(angle * Math.PI / 180)]);
+
 /* ---------- a picture's colour ---------- */
 
 const BACKGROUND_TOLERANCE = 4; // small enough that an off-white shirt survives on white
@@ -97,6 +100,8 @@ const NAMES = [
   ["green", "#3f8a55"], ["light green", "#a5cda8"], ["olive", "#6a6c40"], ["dark green", "#234a38"], ["teal", "#2b8087"],
   ["light blue", "#9cc0e2"], ["denim blue", "#4c6f9c"], ["blue", "#2f62b5"], ["navy", "#232f52"], ["purple", "#6f4f9e"], ["lavender", "#bcaedd"],
 ];
+/** The sample for one of the names above. */
+export const colourCalled = (name) => NAMES.find(([one]) => one === name)[1];
 export const colourName = (hex) => {
   const colour = read(hex);
   return NAMES.map(([name, sample]) => [name, distance(colour, read(sample))]).sort((a, b) => a[1] - b[1])[0][0];
