@@ -166,6 +166,9 @@ admin sign-in. Each is a name and a pasted picture.
 - `closet/colour.mjs` finds a piece's colour: the average, in CIELAB, of the
   middle half of its picture. The plain background is traced in from the edges and
   left out. The colour is saved with the piece and can be changed by hand.
+- Pressing the colour on a picture opens it with a ring to drag onto the clothes. The colour
+  is the average of what's in the ring (`colourAt`), again without the background. The ring
+  starts where there's most clothing (`clothesAt`). "Automatic" goes back to the first one.
 - `closet/brands.mjs` lists the brands offered when adding a piece. A typed brand
   is saved as text, and shows its logo if it's on the list. To add a logo, put a
   one-colour SVG, cropped tight, in `assets/brands/` and list it with its width

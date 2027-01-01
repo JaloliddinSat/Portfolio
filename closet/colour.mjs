@@ -50,11 +50,10 @@ const BACKGROUND_TOLERANCE = 4; // small enough that an off-white shirt survives
 const MIDDLE = 0.5; // the share of the width and height that counts as the middle
 
 /**
- * The average colour of the middle of a picture (RGBA pixels). The plain
- * background is traced in from the edges first and left out, so the gap between
- * two trouser legs doesn't lighten the result.
+ * A picture (RGBA pixels) as { width, height, labs, background }. The plain background is
+ * traced in from the edges, so a white shirt's own white isn't taken for it.
  */
-export const averageColour = (pixels, width, height) => {
+export const readPicture = (pixels, width, height) => {
   const count = width * height;
   const labs = Array.from({ length: count }, (_, i) => rgbToLab(pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2]));
 
@@ -78,17 +77,74 @@ export const averageColour = (pixels, width, height) => {
       }
     }
   }
+  return { width, height, labs, background };
+};
 
+/** The average of these pixels without the background, unless less than `least` of them would be left. */
+const averageOf = ({ labs, background }, all, least) => {
+  const clothes = all.filter((i) => !background[i]);
+  const used = clothes.length > all.length * least ? clothes : all;
+  return labToHex([0, 1, 2].map((channel) => used.reduce((sum, i) => sum + labs[i][channel], 0) / used.length));
+};
+
+/**
+ * The average colour of the middle of a picture, without its background, so the gap
+ * between two trouser legs doesn't lighten the result.
+ */
+export const middleColour = (picture) => {
+  const { width, height } = picture;
   const middle = [];
   const margin = (1 - MIDDLE) / 2;
   for (let y = Math.floor(height * margin); y < Math.ceil(height * (1 - margin)); y += 1) {
     for (let x = Math.floor(width * margin); x < Math.ceil(width * (1 - margin)); x += 1) middle.push(y * width + x);
   }
-  const clothes = middle.filter((i) => !background[i]);
   // Little left means the piece itself is the background's colour (a white shirt
   // with a small print), so everything in the middle counts.
-  const used = clothes.length > middle.length * 0.35 ? clothes : middle;
-  return labToHex([0, 1, 2].map((channel) => used.reduce((sum, i) => sum + labs[i][channel], 0) / used.length));
+  return averageOf(picture, middle, 0.35);
+};
+export const averageColour = (pixels, width, height) => middleColour(readPicture(pixels, width, height));
+
+/** The pixels in a circle. Its middle and reach are fractions of the picture, like a crop. */
+const circle = ({ width, height }, at, reach) => {
+  const inside = [];
+  const [middleX, middleY, across, down] = [at.x * width, at.y * height, Math.max(0.75, reach.x * width), Math.max(0.75, reach.y * height)];
+  for (let y = Math.max(0, Math.floor(middleY - down)); y < Math.min(height, middleY + down); y += 1) {
+    for (let x = Math.max(0, Math.floor(middleX - across)); x < Math.min(width, middleX + across); x += 1) {
+      if (((x + 0.5 - middleX) / across) ** 2 + ((y + 0.5 - middleY) / down) ** 2 <= 1) inside.push(y * width + x);
+    }
+  }
+  // At the very edge a small circle can miss every pixel's middle.
+  return inside.length ? inside : [Math.min(height - 1, Math.floor(middleY)) * width + Math.min(width - 1, Math.floor(middleX))];
+};
+
+/** Whether a pixel is next to the background, where the two colours blur into each other. */
+const isFringe = ({ width, height, background }, i) => {
+  const [x, y] = [i % width, Math.floor(i / width)];
+  for (let down = -1; down <= 1; down += 1) for (let across = -1; across <= 1; across += 1) {
+    const [nextX, nextY] = [x + across, y + down];
+    if (nextX >= 0 && nextX < width && nextY >= 0 && nextY < height && background[nextY * width + nextX]) return true;
+  }
+  return false;
+};
+
+/** The colour of what's in a circle. Its background only counts when there's hardly anything else. */
+export const colourAt = (picture, at, reach) => {
+  const inside = circle(picture, at, reach);
+  const clear = inside.filter((i) => !isFringe(picture, i));
+  return averageOf(picture, clear.length > inside.length * 0.06 ? clear : inside, 0.06);
+};
+
+/** Where a circle of that size covers the clothes best, as near the middle as it can. */
+export const clothesAt = (picture, reach) => {
+  let best = null;
+  for (let row = 1; row < 20; row += 1) for (let column = 1; column < 20; column += 1) {
+    const at = { x: column / 20, y: row / 20 };
+    const inside = circle(picture, at, reach);
+    const cover = inside.filter((i) => !picture.background[i]).length / inside.length;
+    const worth = cover - Math.hypot(at.x - 0.5, at.y - 0.5) * 0.5;
+    if (!best || worth > best.worth + 1e-9) best = { at, worth };
+  }
+  return best.at;
 };
 
 /* ---------- words for colours ---------- */

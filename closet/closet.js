@@ -1,9 +1,9 @@
-import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=16";
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=16";
-import { averageColour, colourName, hueHex, read } from "./colour.mjs?v=16";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=16";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=16";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=16";
+import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=17";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=17";
+import { clothesAt, colourAt, colourName, hueHex, middleColour, read, readPicture } from "./colour.mjs?v=17";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=17";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=17";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=17";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -869,23 +869,21 @@ const shrink = async (blob, crop = WHOLE) => {
   }
 };
 
-/** The average colour of the middle of a picture, or null if it can't be read. */
-const pictureColour = async (source) => {
-  try {
-    const image = new Image();
-    image.src = source;
-    await image.decode();
-    const scale = 120 / Math.max(image.naturalWidth, image.naturalHeight);
-    const width = Math.max(8, Math.round(image.naturalWidth * scale));
-    const height = Math.max(8, Math.round(image.naturalHeight * scale));
-    const context = h("canvas", { width, height }).getContext("2d", { willReadFrequently: true });
-    context.imageSmoothingQuality = "high";
-    context.drawImage(image, 0, 0, width, height);
-    return averageColour(context.getImageData(0, 0, width, height).data, width, height);
-  } catch {
-    return null;
-  }
+/** A small copy of a picture with its background traced, for finding colours in it. */
+const openPicture = async (source) => {
+  const image = new Image();
+  image.src = source;
+  await image.decode();
+  const scale = 120 / Math.max(image.naturalWidth, image.naturalHeight);
+  const width = Math.max(8, Math.round(image.naturalWidth * scale));
+  const height = Math.max(8, Math.round(image.naturalHeight * scale));
+  const context = h("canvas", { width, height }).getContext("2d", { willReadFrequently: true });
+  context.imageSmoothingQuality = "high";
+  context.drawImage(image, 0, 0, width, height);
+  return readPicture(context.getImageData(0, 0, width, height).data, width, height);
 };
+/** The average colour of the middle of a picture, or null if it can't be read. */
+const pictureColour = (source) => openPicture(source).then(middleColour).catch(() => null);
 
 // Things added before colours existed get theirs the first time they load.
 const fillColours = async () => {
@@ -912,8 +910,9 @@ const showMessage = (text, state = "error") => {
   itemMessage.dataset.state = state;
 };
 
+const shownPicture = () => editing.preview || (editing.image ? imageUrl(editing.image) : "");
 const drawPicture = () => {
-  const source = editing.preview || (editing.image ? imageUrl(editing.image) : "");
+  const source = shownPicture();
   $("#paste-image").hidden = !source;
   $("#paste-image").classList.toggle("is-new", Boolean(editing.preview));
   if (source) $("#paste-image").src = source;
@@ -922,6 +921,9 @@ const drawPicture = () => {
   $("#paste-button").classList.toggle("has-image", Boolean(source));
   $("#paste-button").setAttribute("aria-label", source ? "Paste a different picture" : "Paste a picture");
   $("#crop-start").hidden = !source;
+  // With a picture the colour is pointed at, and without one it's picked from all of them.
+  $("#aim-start").hidden = !source;
+  $("#any-colour").hidden = Boolean(source);
   $("#file-label").textContent = source ? "Replace" : "Choose a photo";
 };
 
@@ -961,8 +963,9 @@ const drawChoices = () => {
     : editing.kind ? "Pick one to use it in outfits" : "Filled in when you pick a type";
   const named = editing.color ? colourName(editing.color) : "colour";
   $("#item-colour").value = editing.color || "#888888";
-  $("#colour-swatch").style.background = editing.color || "none";
-  $("#colour-name").textContent = capital(named);
+  for (const square of document.querySelectorAll(".is-colour")) square.style.background = editing.color || "none";
+  for (const label of document.querySelectorAll(".colour-name")) label.textContent = capital(named);
+  $("#aim-start").setAttribute("aria-label", `${capital(named)}. Change the colour`);
 };
 
 $("#item-kinds").append(...KINDS.map((kind) => {
@@ -1036,6 +1039,7 @@ const leaveSheet = () => {
   const current = editing;
   const isLost = filledIn() !== current.opened;
   stopCrop();
+  stopAim();
   dialog.close();
   if (isLost) showToast("Closed without saving", "Keep editing", () => { if (editing === current && !dialog.open) openSheet(); });
 };
@@ -1043,6 +1047,7 @@ const leaveSheet = () => {
 /** The add and edit sheet: for a piece, for a new one, or for a suggested one to put on the Missing list. */
 const openEntry = (entry = null, { tagging = false, idea = null } = {}) => {
   stopCrop();
+  stopAim();
   picker.close();
   colours.close();
   if (editing?.preview) URL.revokeObjectURL(editing.preview);
@@ -1072,6 +1077,7 @@ const usePicture = async (blob) => {
   if (!dialog.open) openEntry();
   const current = editing;
   stopCrop();
+  stopAim();
   try {
     const picture = await shrink(blob);
     const preview = URL.createObjectURL(picture);
@@ -1201,6 +1207,97 @@ $("#crop-start").addEventListener("click", startCrop);
 $("#crop-cancel").addEventListener("click", () => { stopCrop(); $("#crop-start").focus(); });
 $("#crop-done").addEventListener("click", () => finishCrop().then(() => $("#crop-start").focus()).catch(() => showMessage(UNCROPPED)));
 
+/* ---------- the colour of the clothes ---------- */
+
+const ring = $("#ring");
+let aiming = null; // { picture, auto, at, color } while pointing at the clothes, or null
+let isAiming = null; // the finger or mouse that moves the ring
+
+const drawAim = () => {
+  const { at, auto, color } = aiming;
+  if (at) { ring.style.left = `${at.x * 100}%`; ring.style.top = `${at.y * 100}%`; }
+  ring.style.setProperty("--found", color || "#888888");
+  $("#aim-colour").style.background = color || "none";
+  setText($("#aim-name"), color ? capital(colourName(color)) : "No colour yet");
+  $("#aim-auto").disabled = color === auto;
+  $("#aim-any").value = color || "#888888";
+};
+/** Moves the ring there and takes the colour of what's in it. */
+const aimAt = ({ x, y }) => {
+  const { width, height } = $("#aim-image").getBoundingClientRect();
+  const within = (value) => Math.min(1, Math.max(0, value));
+  aiming.at = { x: within(x), y: within(y) };
+  aiming.color = colourAt(aiming.picture, aiming.at, { x: ring.clientWidth / 2 / width, y: ring.clientHeight / 2 / height });
+  drawAim();
+};
+
+function stopAim() {
+  if (!aiming) return;
+  aiming = null;
+  isAiming = null;
+  $("#aim-image").removeAttribute("src");
+  $("#item-form").classList.remove("is-aiming");
+}
+const startAim = async () => {
+  const current = editing;
+  const source = shownPicture();
+  try {
+    const picture = await openPicture(source);
+    $("#aim-image").src = source;
+    await $("#aim-image").decode();
+    if (editing !== current || aiming || cropping || shownPicture() !== source) return;
+    aiming = { picture, auto: middleColour(picture), at: null, color: current.color };
+    showMessage("");
+    openFold();
+    const { naturalWidth, naturalHeight } = $("#aim-image");
+    $("#aim .crop-stage").style.setProperty("--ratio", naturalWidth / naturalHeight);
+    $("#item-form").classList.add("is-aiming");
+    // The colour stays as it was until the ring is moved.
+    const { width, height } = $("#aim-image").getBoundingClientRect();
+    aiming.at = clothesAt(picture, { x: ring.clientWidth / 2 / width, y: ring.clientHeight / 2 / height });
+    drawAim();
+    ring.focus({ preventScroll: true });
+    $("#item-form").scrollTop = 0;
+  } catch {
+    if (editing !== current) return;
+    stopAim();
+    showMessage("That picture could not be opened. Try again.");
+  }
+};
+const finishAim = () => {
+  if (!aiming) return;
+  editing.color = aiming.color;
+  stopAim();
+  drawChoices();
+};
+
+const pointIn = (event) => {
+  const { left, top, width, height } = $("#aim-image").getBoundingClientRect();
+  return { x: (event.clientX - left) / width, y: (event.clientY - top) / height };
+};
+$("#aim").addEventListener("pointerdown", (event) => {
+  if (!aiming || isAiming !== null || event.button) return;
+  event.preventDefault();
+  ring.focus({ preventScroll: true });
+  $("#aim").setPointerCapture(event.pointerId);
+  isAiming = event.pointerId;
+  aimAt(pointIn(event));
+});
+$("#aim").addEventListener("pointermove", (event) => { if (aiming && event.pointerId === isAiming) aimAt(pointIn(event)); });
+for (const type of ["pointerup", "pointercancel"]) $("#aim").addEventListener(type, (event) => { if (event.pointerId === isAiming) isAiming = null; });
+ring.addEventListener("keydown", (event) => {
+  const arrow = ARROWS[event.key];
+  if (event.key === "Enter") { event.preventDefault(); $("#aim-done").click(); }
+  if (!arrow) return;
+  event.preventDefault();
+  aimAt({ x: aiming.at.x + arrow[0] * 0.02, y: aiming.at.y + arrow[1] * 0.02 });
+});
+$("#aim-start").addEventListener("click", startAim);
+$("#aim-auto").addEventListener("click", () => { aiming.color = aiming.auto; drawAim(); ring.focus({ preventScroll: true }); });
+$("#aim-any").addEventListener("input", (event) => { if (aiming) { aiming.color = event.target.value; drawAim(); } });
+$("#aim-cancel").addEventListener("click", () => { stopAim(); $("#aim-start").focus(); });
+$("#aim-done").addEventListener("click", () => { finishAim(); $("#aim-start").focus(); });
+
 // ⌘V works anywhere on the page, whether or not the Add window is open.
 document.addEventListener("paste", (event) => {
   if (!closet || app.hidden) return;
@@ -1252,6 +1349,7 @@ $("#item-form").addEventListener("submit", async (event) => {
   button.disabled = true;
   button.classList.add("is-busy");
   try {
+    finishAim();
     if (cropping) await finishCrop().catch(() => { throw new Error(UNCROPPED); });
     if (current.picture) {
       current.image = (await request("closet/images", { method: "POST", body: current.picture })).image;
@@ -1276,7 +1374,9 @@ $("#item-form").addEventListener("submit", async (event) => {
 });
 
 $("#item-close").addEventListener("click", leaveSheet);
-setUpSheet(dialog, { leave: leaveSheet, escape: () => { if (cropping) { stopCrop(); $("#crop-start").focus(); } else leaveSheet(); } });
+setUpSheet(dialog, { leave: leaveSheet, escape: () => {
+  if (cropping) { stopCrop(); $("#crop-start").focus(); } else if (aiming) { stopAim(); $("#aim-start").focus(); } else leaveSheet();
+} });
 $("#item-remove").addEventListener("click", () => { dialog.close(); remove(editing.entry); });
 $("#item-skip").addEventListener("click", () => { skipped.add(editing.entry.id); dialog.close(); tagNext(); });
 

@@ -25,9 +25,9 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/closet/closet.css?v=16" />
-    <script type="module" src="/closet/theme.mjs?v=16"></script>
-    <script type="module" src="/closet/closet.js?v=16"></script>
+    <link rel="stylesheet" href="/closet/closet.css?v=17" />
+    <script type="module" src="/closet/theme.mjs?v=17"></script>
+    <script type="module" src="/closet/closet.js?v=17"></script>
   </head>
   <body>
     <main class="auth-shell" id="auth-shell">
@@ -159,9 +159,26 @@
             <span id="paste-hint"><strong>Paste a picture</strong><small id="paste-help"></small></span>
           </button>
           <div class="picture-tools">
-            <label class="tool"><span class="swatch" id="colour-swatch"></span><span id="colour-name"></span><input id="item-colour" type="color" aria-label="Colour" /></label>
+            <button class="tool" type="button" id="aim-start" hidden><span class="swatch is-colour"></span><span class="colour-name"></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 6.5l4 4M12 8l4 4-7.6 7.6-4.4.9.9-4.4zM15 5l1-1a2.8 2.8 0 0 1 4 4l-1 1" /></svg></button>
+            <label class="tool" id="any-colour"><span class="swatch is-colour"></span><span class="colour-name"></span><input id="item-colour" type="color" aria-label="Colour" /></label>
             <button class="tool" type="button" id="crop-start" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2.5V17h14.5M2.5 7H17v14.5" /></svg><span>Crop</span></button>
             <label class="tool"><span id="file-label">Choose a photo</span><input id="file-input" type="file" accept="image/*" /></label>
+          </div>
+          <div class="aiming" id="aiming">
+            <div class="crop" id="aim">
+              <div class="crop-stage">
+                <img id="aim-image" alt="" draggable="false" />
+                <div class="ring" id="ring" tabindex="0" role="group" aria-label="Where the colour comes from. Arrow keys move it."></div>
+              </div>
+            </div>
+            <div class="aimed">
+              <span class="colour" id="aim-colour"></span>
+              <span class="tip-text" aria-live="polite"><span id="aim-name"></span><span>Drag the ring onto the clothes. The background is left out.</span></span>
+            </div>
+            <div class="aim-tools">
+              <button class="chip" type="button" id="aim-auto">Automatic</button>
+              <label class="chip">Any colour<input id="aim-any" type="color" aria-label="Any colour" /></label>
+            </div>
           </div>
           <div class="crop" id="crop">
             <div class="crop-stage">
@@ -197,6 +214,10 @@
           <div class="actions" id="crop-actions">
             <button class="quiet" type="button" id="crop-cancel">Cancel</button>
             <button class="solid" type="button" id="crop-done">Crop</button>
+          </div>
+          <div class="actions" id="aim-actions">
+            <button class="quiet" type="button" id="aim-cancel">Cancel</button>
+            <button class="solid" type="button" id="aim-done">Use colour</button>
           </div>
         </footer>
       </form>

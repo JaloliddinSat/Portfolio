@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 const load = (path) => import(pathToFileURL(`${process.cwd()}/closet/${path}`));
 const { KINDS, grouped, kindIcon, kindOf } = await load('kinds.mjs');
-const { averageColour, colourName, distance, read } = await load('colour.mjs');
+const { averageColour, clothesAt, colourAt, colourName, distance, read, readPicture } = await load('colour.mjs');
 const { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, scoreOutfit, seasonNow, seasonsOf, topsWith, verdict, wearable } = await load('outfits.mjs');
 
 // Types
@@ -24,14 +24,15 @@ assert.deepEqual(grouped([]), []);
 for (const { id } of KINDS) assert.notEqual(grouped([{ id, kind: id }])[0].label, 'No type yet', id);
 
 // A picture's colour. paint(x, y) returns a hex for each pixel of a 100×100 image.
-const average = (paint, size = 100) => {
+const painted = (paint, size = 100) => {
   const pixels = new Uint8ClampedArray(size * size * 4);
   for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) {
     const hex = paint(x, y);
     pixels.set([1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).concat(255), (y * size + x) * 4);
   }
-  return averageColour(pixels, size, size);
+  return [pixels, size, size];
 };
+const average = (...picture) => averageColour(...painted(...picture));
 const near = (actual, expected, limit = 3) => assert.ok(distance(read(actual), read(expected)) < limit, `${actual} should be close to ${expected}`);
 near(average((x, y) => (x > 15 && x < 85 && y > 10 && y < 90 ? '#c23434' : '#ffffff')), '#c23434');
 // Trousers: the white gap between the legs is background, not clothes
@@ -43,6 +44,25 @@ assert.ok(read(print).l > 85, print);
 near(average((x, y) => (x > 15 && x < 85 && y > 10 && y < 90 ? '#ece2cc' : '#ffffff')), '#ece2cc');
 // A photo with no plain background uses the whole middle
 near(average((x, y) => (x > 20 && x < 80 && y > 20 && y < 80 ? '#3f8a55' : (x * 7 + y * 13) % 3 ? '#6a4730' : '#e8c24a')), '#3f8a55');
+
+// Pointing at the clothes: only what's in the circle counts, and no background
+{
+  const reach = { x: 0.08, y: 0.08 };
+  const twoTone = readPicture(...painted((x, y) => (x > 20 && x < 80 && y > 10 && y < 90 ? (y < 50 ? '#c23434' : '#232f52') : '#ffffff')));
+  near(colourAt(twoTone, { x: 0.5, y: 0.3 }, reach), '#c23434');
+  near(colourAt(twoTone, { x: 0.5, y: 0.7 }, reach), '#232f52');
+  near(colourAt(twoTone, { x: 0.18, y: 0.7 }, reach), '#232f52'); // mostly over the white beside it
+  near(colourAt(twoTone, { x: 0.05, y: 0.05 }, reach), '#ffffff'); // nothing else there
+  for (const at of [{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 0.5, y: 1 }]) assert.match(colourAt(twoTone, at, { x: 0.001, y: 0.001 }), /^#[0-9a-f]{6}$/);
+  // Nor does the blur between them lighten it
+  const blurred = readPicture(...painted((x, y) => (x < 60 ? '#ffffff' : x === 60 ? '#91979f' : '#232f52')));
+  near(colourAt(blurred, { x: 0.6, y: 0.5 }, { x: 0.04, y: 0.04 }), '#232f52', 0.5);
+  // It starts on the clothes, here on one of two legs and not on the gap between them
+  const legs = readPicture(...painted((x, y) => (y > 5 && y < 95 && ((x > 20 && x < 40) || (x > 60 && x < 80)) ? '#6a6c40' : '#ffffff')));
+  const at = clothesAt(legs, reach);
+  assert.ok((at.x > 0.25 && at.x < 0.37) || (at.x > 0.63 && at.x < 0.75), `${at.x}`);
+  near(colourAt(legs, at, reach), '#6a6c40');
+}
 
 for (const [hex, name] of [['#111113', 'black'], ['#ffffff', 'white'], ['#25365f', 'navy'], ['#6d6f3c', 'olive'], ['#c93a37', 'red'], ['#9a9da1', 'grey']]) assert.equal(colourName(hex), name);
 
