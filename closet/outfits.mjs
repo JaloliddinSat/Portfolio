@@ -9,8 +9,8 @@
 //  - Near misses, like navy with black, look like a mistake.
 //  - The dressier the style, the less strong colour. Business formal is a dark
 //    blazer with matching pants, a light shirt and dark shoes.
-import { colourName, distance, hueGap, read } from "./colour.mjs?v=6";
-import { kindOf } from "./kinds.mjs?v=6";
+import { colourName, distance, hueGap, read } from "./colour.mjs?v=7";
+import { kindOf } from "./kinds.mjs?v=7";
 
 // From the outside in, then down.
 export const SLOTS = ["outer", "mid", "top", "bottom", "shoes"];
@@ -19,8 +19,10 @@ const LONG_BOTTOMS = ["jeans", "pants", "sweatpants"];
 const CLOSED_SHOES = ["sneakers", "boots", "dressshoes"];
 const ANY_TOP = ["tshirt", "longsleeve", "shirt", "polo"];
 const MIDS = ["sweater", "hoodie", "blazer"];
-// What each season wears. `stacks` are the layers it allows, `kinds` the types,
-// and `best` the ones to lean towards when the colours are about as good.
+// What each season wears. `stacks` are its layers and `best` the types to lean
+// towards when the colours are about as good. `kinds` are the types worn then,
+// unless other seasons were picked for a piece. `extra` layers are only worn when
+// one was picked for that season, like a light hoodie for summer.
 export const SEASONS = [
   {
     id: "winter", label: "Winter",
@@ -34,7 +36,7 @@ export const SEASONS = [
   },
   {
     id: "summer", label: "Summer",
-    stacks: [["top"]], best: ["shorts"],
+    stacks: [["top"]], extra: [["mid", "top"], ["outer", "top"]], best: ["shorts"],
     kinds: ["tshirt", "shirt", "polo", "shorts", "jeans", "pants", "sneakers", "sandals", "dressshoes"],
   },
   {
@@ -44,6 +46,9 @@ export const SEASONS = [
   },
 ];
 export const seasonOf = (id) => SEASONS.find((season) => season.id === id);
+
+/** The seasons a piece is worn in: the ones picked for it, or else what its type suits. */
+export const seasonsOf = ({ kind, seasons }) => seasons || SEASONS.filter(({ kinds }) => kinds.includes(kind)).map(({ id }) => id);
 
 // How dressy an outfit is. Pieces carry the ids of the styles they suit. `loud` is
 // how much strong colour a style takes (1 is one loud piece) before each bit more
@@ -65,14 +70,10 @@ export const hasStyle = (item, style) => !style || Boolean(item.styles?.includes
 
 /** The layers to wear. Business formal is always a blazer over a shirt. */
 const layersFor = (season, style) => {
-  const { stacks } = seasonOf(season);
-  if (style !== "formal") return stacks;
-  const withBlazer = stacks.filter((stack) => stack.includes("mid"));
-  return withBlazer.length ? withBlazer : [["mid", "top"]];
-};
-const isAllowed = (kind, season, style) => {
-  if (style === "formal" && kindOf(kind)?.slot === "mid") return kind === "blazer";
-  return seasonOf(season).kinds.includes(kind);
+  const { stacks, extra = [] } = seasonOf(season);
+  if (style === "formal") return [...stacks, ...extra].filter((stack) => stack.includes("mid"));
+  // The usual layers come up three times as often as each extra one.
+  return extra.length ? [...stacks, ...stacks, ...stacks, ...extra] : stacks;
 };
 
 /** The season on a date, north of the equator. */
@@ -246,8 +247,16 @@ const shuffled = (list, random) => {
 
 /** Pieces that can go in an outfit of that season and style, by slot. */
 export const wearable = (items, season, style = null) => {
-  const ready = items.filter((item) => item.color && hasStyle(item, style) && isAllowed(item.kind, season, style));
-  return Object.fromEntries(SLOTS.map((slot) => [slot, ready.filter((item) => slotOf(item) === slot)]));
+  const ready = items.filter((item) => item.color && hasStyle(item, style));
+  const inSeason = ready.filter((item) => seasonsOf(item).includes(season));
+  const choices = Object.fromEntries(SLOTS.map((slot) => [slot, inSeason.filter((item) => slotOf(item) === slot)]));
+  if (style === "formal") {
+    // It needs a blazer all year, so until one is picked for the season, any without picked seasons will do.
+    const blazers = ready.filter(({ kind }) => kind === "blazer");
+    choices.mid = blazers.filter((item) => seasonsOf(item).includes(season));
+    if (!choices.mid.length) choices.mid = blazers.filter(({ seasons }) => !seasons);
+  }
+  return choices;
 };
 
 const NEEDS = {

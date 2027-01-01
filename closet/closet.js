@@ -1,7 +1,7 @@
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=6";
-import { averageColour, colourName } from "./colour.mjs?v=6";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=6";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, makeOutfit, scoreOutfit, seasonNow, seasonOf, styleOf, verdict, wearable } from "./outfits.mjs?v=6";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=7";
+import { averageColour, colourName } from "./colour.mjs?v=7";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=7";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, makeOutfit, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, verdict, wearable } from "./outfits.mjs?v=7";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -18,7 +18,7 @@ const MAX_PICTURE_SIDE = 900;
 const onPhone = matchMedia("(hover: none)").matches;
 const pasteKeys = /Mac/.test(navigator.platform) ? "⌘V" : "Ctrl+V";
 
-let closet = null; // { items, wants }, each entry { id, name, image, kind, color, brand, styles }
+let closet = null; // { items, wants }, each entry { id, name, image, kind, color, brand, styles, seasons }
 let tab = "items";
 let style = null; // the style every tab is narrowed to, or null for any
 let dirty = false;
@@ -229,8 +229,8 @@ const seen = new Set();
 let worn = null; // slot → id of what is showing
 let season = seasonNow();
 
-const newOutfit = () => {
-  const made = makeOutfit(closet.items, { season, style, kept, seen });
+const newOutfit = (hold = kept) => {
+  const made = makeOutfit(closet.items, { season, style, kept: hold, seen });
   worn = made && Object.fromEntries(SLOTS.map((slot) => [slot, made.pieces[slot]?.id || null]));
   // Let go of anything the season or style has no place for.
   for (const slot of SLOTS) if (worn?.[slot] !== kept[slot]) delete kept[slot];
@@ -244,36 +244,57 @@ const currentPieces = () => {
   return SLOTS.every((slot) => Boolean(pieces[slot]) === Boolean(worn[slot])) ? pieces : null;
 };
 
+const seasonName = () => seasonOf(season).label.toLowerCase();
+const setSeasons = (id, seasons) => { closet.items = closet.items.map((item) => (item.id === id ? { ...item, seasons } : item)); };
+
+/** Takes a piece out of this season from now on, and swaps it while the rest of the outfit stays. */
+const notForSeason = (slot, item) => {
+  const before = { worn, kept: { ...kept } };
+  setSeasons(item.id, seasonsOf(item).filter((id) => id !== season));
+  newOutfit({ ...worn, [slot]: null });
+  changed();
+  ($(`#piece-${slot}`) || $("#new-outfit") || $(`#season-${season}`)).focus({ preventScroll: true });
+  showToast(`${item.name} is out of ${seasonName()} outfits`, "Undo", () => {
+    setSeasons(item.id, item.seasons ?? null);
+    worn = before.worn;
+    Object.assign(kept, before.kept);
+    changed();
+  });
+};
+
 const pieceCard = (slot, item) => {
   const isKept = kept[slot] === item.id;
-  return h("button", {
-    type: "button", className: "card", id: `piece-${slot}`, ariaPressed: String(isKept), ariaLabel: `Keep ${fullName(item)}`,
-    onclick: () => { if (isKept) delete kept[slot]; else kept[slot] = item.id; seen.clear(); render(); $(`#piece-${slot}`).focus({ preventScroll: true }); },
-  }, photo(item), cardText(item), h("span", { className: "keep", textContent: isKept ? "Kept" : "Keep" }));
+  return h("div", { className: "piece" },
+    h("button", {
+      type: "button", className: "card", id: `piece-${slot}`, ariaPressed: String(isKept), ariaLabel: `Keep ${fullName(item)}`,
+      onclick: () => { if (isKept) delete kept[slot]; else kept[slot] = item.id; seen.clear(); render(); $(`#piece-${slot}`).focus({ preventScroll: true }); },
+    }, photo(item), cardText(item)),
+    h("div", { className: "piece-actions" },
+      h("label", { className: "keep", htmlFor: `piece-${slot}`, textContent: isKept ? "Kept" : "Keep" }),
+      h("button", { type: "button", textContent: `Not for ${seasonName()}`, ariaLabel: `Not for ${seasonName()}: ${fullName(item)}`, onclick: () => notForSeason(slot, item) })));
 };
 
 const renderOutfit = () => {
   const view = $("#outfits");
   const { must, nice } = gaps(closet.items, season, style);
   const list = (words) => new Intl.ListFormat("en").format(words);
-  const name = seasonOf(season).label.toLowerCase();
-  const where = style ? `in ${styleOf(style).label}` : "in your clothes";
+  const where = style ? ` in ${styleOf(style).label}` : "";
   const seasons = h("div", { className: "words", role: "group", ariaLabel: "Season" }, ...SEASONS.map(({ id, label }) => h("button", {
     type: "button", id: `season-${id}`, textContent: label, ariaPressed: String(id === season),
     onclick: () => { season = id; seen.clear(); newOutfit(); render(); $(`#season-${id}`).focus(); },
   })));
 
   // Things that can't be used yet, each a button that opens it.
-  const unready = closet.items.filter((item) => !kindOf(item.kind) || (kindOf(item.kind).slot && !item.color));
+  const unready = closet.items.filter((item) => !kindOf(item.kind) || (kindOf(item.kind).slot && (!item.color || !seasonsOf(item).length)));
   const notes = [
-    unready.length ? h("p", { className: "note" }, "To use these, add a type or colour: ",
+    unready.length ? h("p", { className: "note" }, "To use these, add a type, colour or season: ",
       ...unready.map((item) => h("button", { type: "button", textContent: fullName(item), onclick: () => openEntry(item) }))) : null,
     untaggedNote(),
   ].filter(Boolean);
 
   if (must.length) {
     view.replaceChildren(h("div", { className: "outfit-bar" }, seasons),
-      h("p", { className: "empty", textContent: `For a ${name} outfit you still need ${list(must)} ${where}.` }), ...notes);
+      h("p", { className: "empty", textContent: `For a ${seasonName()} outfit you still need ${list(must)}${where}.` }), ...notes);
     return;
   }
 
@@ -291,7 +312,7 @@ const renderOutfit = () => {
     h("div", { className: "match" },
       h("h2", {}, verdict(score), h("span", { textContent: `${score} out of 100` })),
       h("p", { textContent: explain(pieces, style) })),
-    ...(nice.length ? [h("p", { className: "note", textContent: `For a full ${name} outfit you still need ${list(nice)} ${where}.` })] : []),
+    ...(nice.length ? [h("p", { className: "note", textContent: `For a full ${seasonName()} outfit you still need ${list(nice)}${where}.` })] : []),
     ...notes);
 };
 
@@ -355,7 +376,7 @@ const NO_PICTURE = "There’s no picture copied yet. Copy one, then paste it her
 
 /* ---------- add and edit ---------- */
 
-let editing = null; // { entry (null when adding), key, image, picture, preview, kind, color, styles, tagging }
+let editing = null; // { entry (null when adding), key, image, picture, preview, kind, color, styles, seasons, tagging }
 
 const showMessage = (text, state = "error") => {
   itemMessage.textContent = text;
@@ -375,6 +396,15 @@ const drawPicture = () => {
 const drawChoices = () => {
   for (const button of document.querySelectorAll("#item-kinds button")) button.setAttribute("aria-pressed", String(button.dataset.kind === editing.kind));
   for (const button of document.querySelectorAll("#item-styles button")) button.setAttribute("aria-pressed", String(editing.styles.includes(button.dataset.style)));
+  const isExtra = kindOf(editing.kind)?.slot === null;
+  const seasons = isExtra ? [] : seasonsOf(editing);
+  for (const button of document.querySelectorAll("#item-seasons button")) {
+    button.disabled = isExtra;
+    button.setAttribute("aria-pressed", String(seasons.includes(button.dataset.season)));
+  }
+  $("#seasons-hint").textContent = isExtra ? "Not used for this type"
+    : seasons.length ? "When you’d wear it, even under a layer"
+    : editing.kind ? "Pick one to use it in outfits" : "Filled in when you pick a type";
   const named = editing.color ? colourName(editing.color) : "from the picture";
   $("#item-colour").value = editing.color || "#888888";
   $("#colour-swatch").style.background = editing.color || "none";
@@ -395,6 +425,16 @@ $("#item-styles").append(...STYLES.map(({ id, label }) => {
     drawChoices();
   } });
   button.dataset.style = id;
+  return button;
+}));
+// Its type fills these in until one is picked by hand.
+$("#item-seasons").append(...SEASONS.map(({ id, label }) => {
+  const button = h("button", { type: "button", textContent: label, onclick: () => {
+    const now = seasonsOf(editing);
+    editing.seasons = now.includes(id) ? now.filter((one) => one !== id) : [...now, id];
+    drawChoices();
+  } });
+  button.dataset.season = id;
   return button;
 }));
 $("#item-colour").addEventListener("input", (event) => { editing.color = event.target.value; drawChoices(); });
@@ -424,7 +464,7 @@ brandInput.addEventListener("input", () => drawBrands(brandInput.value));
 const openEntry = (entry = null, { tagging = false } = {}) => {
   if (editing?.preview) URL.revokeObjectURL(editing.preview);
   if (!entry && tab === "outfits") { tab = "items"; render(); }
-  editing = { entry, key: tab === "wants" ? "wants" : "items", image: entry?.image || null, picture: null, preview: "", kind: entry?.kind || null, color: entry?.color || null, styles: entry ? [...(entry.styles || [])] : style ? [style] : [], tagging };
+  editing = { entry, key: tab === "wants" ? "wants" : "items", image: entry?.image || null, picture: null, preview: "", kind: entry?.kind || null, color: entry?.color || null, styles: entry ? [...(entry.styles || [])] : style ? [style] : [], seasons: entry?.seasons ?? null, tagging };
   const left = tagging ? toTag().length : 0;
   $("#item-heading").textContent = tagging ? `Pick a style${left > 1 ? ` (${left} left)` : ""}` : entry ? "Edit" : tab === "items" ? "Add to clothes" : "Add to missing";
   $("#paste-help").textContent = onPhone
@@ -440,7 +480,7 @@ const openEntry = (entry = null, { tagging = false } = {}) => {
   dialog.showModal();
   drawBrands();
   $("#item-form").scrollTop = 0;
-  if (tagging) $("#item-styles").scrollIntoView({ block: "nearest" });
+  if (tagging) $("#item-seasons").scrollIntoView({ block: "nearest" });
 };
 
 const usePicture = async (blob) => {
@@ -517,7 +557,7 @@ $("#item-form").addEventListener("submit", async (event) => {
       current.image = (await request("closet/images", { method: "POST", body: current.picture })).image;
       current.picture = null;
     }
-    const next = { id: current.entry?.id || crypto.randomUUID(), name, image: current.image, kind: current.kind, color: current.color, brand, styles: current.styles };
+    const next = { id: current.entry?.id || crypto.randomUUID(), name, image: current.image, kind: current.kind, color: current.color, brand, styles: current.styles, seasons: current.seasons };
     const key = current.entry ? listOf(current.entry) : current.key;
     if (current.entry && key) closet[key] = closet[key].map((entry) => (entry.id === next.id ? next : entry));
     else closet[key || current.key].unshift(next);

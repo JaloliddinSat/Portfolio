@@ -24,6 +24,8 @@ export const imageType = (buffer) => {
   return null;
 };
 
+const isIdList = (list) => Array.isArray(list) && list.length <= 10 && list.every((id) => typeof id === "string" && /^[a-z]{1,20}$/.test(id));
+
 const cleanList = (list, label, ids) => {
   if (!Array.isArray(list) || list.length > MAX_ENTRIES) fail(`${label} must be a list of at most ${MAX_ENTRIES}.`);
   return list.map((entry, index) => {
@@ -45,8 +47,11 @@ const cleanList = (list, label, ids) => {
     if (brand !== null && (typeof brand !== "string" || !brand.trim() || brand.length > 40)) fail(`The brand of ${name} needs to be at most 40 characters.`);
     // How dressy it is, as short ids. A piece can suit several styles.
     const styles = entry.styles ?? [];
-    if (!Array.isArray(styles) || styles.length > 10 || styles.some((style) => typeof style !== "string" || !/^[a-z]{1,20}$/.test(style))) fail(`The style of ${name} is not valid.`);
-    return { id: entry.id, name, image, kind, color, brand: brand && brand.trim(), styles: [...new Set(styles)] };
+    if (!isIdList(styles)) fail(`The style of ${name} is not valid.`);
+    // When it's worn, as short ids. Null means nobody has picked, so the page goes by its type.
+    const seasons = entry.seasons ?? null;
+    if (seasons !== null && !isIdList(seasons)) fail(`The seasons of ${name} are not valid.`);
+    return { id: entry.id, name, image, kind, color, brand: brand && brand.trim(), styles: [...new Set(styles)], seasons: seasons && [...new Set(seasons)] };
   });
 };
 

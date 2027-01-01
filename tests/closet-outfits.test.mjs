@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 const load = (path) => import(pathToFileURL(`${process.cwd()}/closet/${path}`));
 const { KINDS, grouped, kindIcon, kindOf } = await load('kinds.mjs');
 const { averageColour, colourName, distance, read } = await load('colour.mjs');
-const { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, makeOutfit, scoreOutfit, seasonNow, verdict, wearable } = await load('outfits.mjs');
+const { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, makeOutfit, scoreOutfit, seasonNow, seasonsOf, verdict, wearable } = await load('outfits.mjs');
 
 // Types
 assert.equal(new Set(KINDS.map(({ id }) => id)).size, KINDS.length);
@@ -246,6 +246,39 @@ assert.equal(layersOf(makeOutfit(only('navy blazer', 'white shirt', 'navy pants'
 assert.deepEqual(gaps(only('grey sweater', 'white shirt', 'navy pants'), 'spring', 'formal').must, ['a blazer']);
 assert.deepEqual(gaps([], 'summer', 'business').must, ['a shirt or polo', 'pants']);
 assert.deepEqual(gaps(only('white shirt', 'chinos'), 'fall', 'business').nice, ['a sweater or blazer', 'shoes']);
+
+// Seasons start from the type, and what's picked by hand replaces them
+const usual = { coat: ['winter', 'fall'], shorts: ['summer'], tshirt: ['winter', 'spring', 'summer', 'fall'], hoodie: ['winter', 'spring', 'fall'], hat: [] };
+for (const [kind, seasons] of Object.entries(usual)) assert.deepEqual(seasonsOf({ kind, seasons: null }), seasons, kind);
+assert.deepEqual(seasonsOf({ kind: null }), []);
+for (const { id, slot } of KINDS) assert.equal(seasonsOf({ kind: id }).length > 0, slot !== null, id);
+assert.deepEqual(seasonsOf({ kind: 'coat', seasons: [] }), []);
+for (const { id } of SEASONS) assert.match(id, /^[a-z]{1,20}$/, 'the server accepts it');
+
+const worn = (id, seasons) => items.map((item) => (item.id === id ? { ...item, seasons } : item));
+const shareOf = (closet, season, id, options = {}) => { const all = many(closet, { season, ...options }, 200); return all.filter(({ pieces }) => Object.values(pieces).some((item) => item?.id === id)).length / all.length; };
+for (const [id, seasons] of [['navy hoodie', ['spring']], ['parka', ['fall']], ['white tee', ['summer']], ['jeans', []]]) for (const { id: season } of SEASONS) {
+  assert.ok(seasons.includes(season) || shareOf(worn(id, seasons), season, id) === 0, `${id} is not for ${season}`);
+}
+// It beats the type both ways: long sleeves in summer, shorts and a coat in spring
+for (const [id, season] of [['grey long sleeve', 'summer'], ['beige shorts', 'spring'], ['parka', 'spring']]) assert.ok(shareOf(worn(id, [season]), season, id) > 0, `${id} in ${season}`);
+// A hoodie or jacket picked for summer is worn then, but most days stay a shirt alone
+for (const id of ['navy hoodie', 'denim jacket']) {
+  const often = shareOf(worn(id, ['summer']), 'summer', id);
+  assert.ok(often > 0.05 && often < 0.5, `${id}: ${often}`);
+  assert.equal(makeOutfit(worn(id, ['summer']), { season: 'summer', kept: { [kindOf(items.find((item) => item.id === id).kind).slot]: id }, random }).pieces.top.kind, 'tshirt');
+}
+// A closet with no winter coat left says so
+assert.deepEqual(gaps(worn('parka', []).filter(({ kind }) => kind !== 'jacket'), 'winter').nice, ['a jacket or coat']);
+assert.deepEqual(gaps(items.map((item) => (kindOf(item.kind)?.slot === 'bottom' ? { ...item, seasons: ['summer'] } : item)), 'winter').must, ['pants or jeans']);
+
+// Business formal wears a blazer in summer until seasons are picked for it
+const suits = (seasons) => wardrobe.map((item) => (item.id === 'navy blazer' ? { ...item, seasons } : item));
+assert.ok(shareOf(suits(['summer']), 'summer', 'grey blazer', { style: 'formal' }) === 0, 'the one picked for summer comes first');
+assert.ok(shareOf(suits(['winter']), 'summer', 'navy blazer', { style: 'formal' }) === 0 && shareOf(suits(['winter']), 'summer', 'grey blazer', { style: 'formal' }) === 1);
+assert.deepEqual(gaps(suits(['winter']).filter(({ id }) => id !== 'grey blazer'), 'summer', 'formal').must, ['a blazer']);
+assert.equal(shareOf(wardrobe, 'summer', 'navy blazer', { style: 'business' }), 0);
+assert.ok(shareOf(suits(['summer']), 'summer', 'navy blazer', { style: 'business' }) > 0);
 
 // A full closet of clashing colours, the slowest case, stays quick
 const loud = ['#c23434', '#2f9a50', '#e8c24a', '#2f62b5', '#b0309a'];

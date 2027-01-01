@@ -19,9 +19,9 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/closet/closet.css?v=6" />
-    <script type="module" src="/closet/theme.mjs?v=6"></script>
-    <script type="module" src="/closet/closet.js?v=6"></script>
+    <link rel="stylesheet" href="/closet/closet.css?v=7" />
+    <script type="module" src="/closet/theme.mjs?v=7"></script>
+    <script type="module" src="/closet/closet.js?v=7"></script>
   </head>
   <body>
     <main class="auth-shell" id="auth-shell">
@@ -93,7 +93,9 @@
           <div class="brands" id="item-brands" role="group" aria-label="Brands"></div>
           <p class="hint" id="brand-hint" hidden>No logo for this one, so its name will show instead.</p>
           <p class="label" id="styles-label">Style <span>Pick any that fit</span></p>
-          <div class="style-picks" id="item-styles" role="group" aria-labelledby="styles-label"></div>
+          <div class="picks" id="item-styles" role="group" aria-labelledby="styles-label"></div>
+          <p class="label" id="seasons-label">Season <span id="seasons-hint"></span></p>
+          <div class="picks" id="item-seasons" role="group" aria-labelledby="seasons-label"></div>
           <p class="label" id="kinds-label">Type</p>
           <div class="kinds" id="item-kinds" role="group" aria-labelledby="kinds-label"></div>
         </div>

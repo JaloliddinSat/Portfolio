@@ -144,6 +144,9 @@ admin sign-in. Each is a name and a pasted picture.
   Casual, Business casual and Business formal (`STYLES` in `closet/outfits.mjs`).
   The row under the tabs narrows all three tabs to one. Pieces without a style only
   show under Any, and "Pick styles" goes through them one by one.
+- Each piece can have the seasons it's worn in, saved as `seasons`. Until someone
+  picks, it is `null` and the page goes by the type. An empty list keeps it out of
+  outfits. "Not for winter" under a piece in an outfit takes out that one season.
 - `closet/colour.mjs` finds a piece's colour: the average, in CIELAB, of the
   middle half of its picture. The plain background is traced in from the edges and
   left out. The colour is saved with the piece and can be changed by hand.
@@ -171,19 +174,21 @@ plain words, underlined when picked, and each screen has one solid button.
 
 ### How outfits are picked
 
-The season decides the layers and the types allowed (`SEASONS` in
-`closet/outfits.mjs`). It starts on the current one, north of the equator:
+The season decides the layers, and which pieces can be used: those it was picked
+for, or whose type suits it when no seasons were picked (`SEASONS` and `seasonsOf`
+in `closet/outfits.mjs`). It starts on the current one, north of the equator:
 
-| Season | Layers | Left out |
+| Season | Layers | Types left out unless picked |
 | --- | --- | --- |
 | Winter | jacket or coat, sweater or hoodie, shirt | shorts, sandals |
 | Spring | shirt with a sweater, a hoodie or a jacket | coats, shorts, sandals |
-| Summer | shirt | long sleeves, sweatpants, boots |
+| Summer | shirt | sweaters, hoodies, jackets, coats, long sleeves, sweatpants, boots |
 | Fall | sweater or hoodie over a shirt, sometimes with a jacket or coat | shorts, sandals |
 
 Winter leans towards coats and boots, and summer towards shorts, when the colours
 are about as good. If a layer is missing from the closet, it wears the rest and
-says what to add. These season rules are my own judgement.
+says what to add. A sweater, hoodie or jacket picked for summer is worn over a shirt
+now and then. These season rules are my own judgement.
 
 The style decides which pieces can be used, and changes the rest:
 
@@ -197,7 +202,8 @@ A blazer goes where a sweater does, but the shirt under it shows, so that shirt
 counts in full. A blazer and pants of the same colour are a suit and match
 perfectly. Business formal also takes points off for anything but a suit and for a
 shirt that isn't clearly lighter than the blazer, and lets dark shoes and coats go
-with a dark suit, except brown with black.
+with a dark suit, except brown with black. It needs a blazer all year, so in summer
+it wears one without picked seasons unless another was picked for summer.
 
 It takes a random piece for the layer that shows (sweater, hoodie or shirt), adds
 the rest one at a time keeping the best combinations, then picks one of the best.
