@@ -158,6 +158,10 @@ admin sign-in. Each is a name and a pasted picture.
   one-colour SVG, cropped tight, in `assets/brands/` and list it with its width
   divided by its height.
 - `closet/theme.mjs` is the main page's theme switch and blinking favicon.
+- It can be added to a phone's home screen as its own app: `closet/app.webmanifest`
+  names it and keeps it to `/closet/`, so it needs no address of its own. The icon is
+  `closet/icon.svg`; after changing it, run `sips -s format png -z 180 180
+  closet/icon.svg --out closet/icon-180.png` (and 192, 512) and raise the icons' `?v=`.
 
 The logos are cropped and drawn in one colour. H&M, Uniqlo, Zara, Nike, Adidas,
 Jordan, New Balance, Puma, Under Armour, The North Face, Reebok, Fila and Dior come

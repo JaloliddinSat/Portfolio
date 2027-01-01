@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
 const load = (path) => import(pathToFileURL(`${process.cwd()}/${path}`));
@@ -98,5 +99,15 @@ const mine = { items: [{ ...closet.items[0], image }], wants: closet.wants };
 assert.equal((await call('closet', 'POST', mine, cookie)).status, 200);
 assert.deepEqual((await (await call('closet', 'GET', undefined, cookie)).json()).closet, { version: 1, ...mine });
 assert.ok(store.has(CLOSET_KEY) && store.has(CLOSET_IMAGE_PREFIX + image));
+
+// The home screen app stays inside /closet/, and its icons are there at the size they say.
+const app = JSON.parse(await readFile('closet/app.webmanifest', 'utf8'));
+assert.deepEqual([app.start_url, app.scope, app.display], ['/closet/', '/closet/', 'standalone']);
+const page = await readFile('closet/index.html', 'utf8');
+const touchIcon = page.match(/rel="apple-touch-icon" href="([^"]+)"/)[1];
+for (const { src, sizes } of [...app.icons, { src: touchIcon, sizes: '180x180' }]) {
+  const png = await readFile(`.${src.split('?')[0]}`);
+  assert.equal(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, sizes, src);
+}
 
 console.log('closet tests passed');

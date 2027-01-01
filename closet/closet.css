@@ -157,6 +157,12 @@ html[data-theme="light"] .theme-icon-moon { display: block; }
 
 .foot { display: flex; justify-content: space-between; margin-top: 64px; padding-bottom: var(--below); }
 
+/* On a phone's home screen it's an app of its own, without a way out to the site. */
+@media (display-mode: standalone) {
+  a[href="/"] { display: none; }
+  #sign-out { margin-left: auto; }
+}
+
 /* Only during a theme switch, as on the main page. Text changes in one step. */
 html.theme-fading, html.theme-fading * {
   transition: background-color 320ms ease, border-color 320ms ease, color 0s 120ms, stroke 0s 120ms !important;
@@ -389,8 +395,11 @@ html.theme-fading .theme-toggle .icon { animation: turn-in 320ms var(--ease-arri
   #seasons button { flex: 1 1 0; min-height: 38px; }
   .save-status[data-state="error"] { order: 4; flex: 1 0 100%; padding: 6px 0; }
 
+  /* Nothing scrolls by behind the clock. */
+  body::before { position: fixed; inset: 0 0 auto; z-index: 3; height: env(safe-area-inset-top); background: var(--bg); content: ""; }
+
   /* Says which part of the closet this is while it scrolls. */
-  .group h2 { position: sticky; top: 0; z-index: 2; margin: 0 calc(-1 * var(--side)); padding: 10px var(--side); background: var(--bg); }
+  .group h2 { position: sticky; top: env(safe-area-inset-top); z-index: 2; margin: 0 calc(-1 * var(--side)); padding: 10px var(--side); background: var(--bg); }
   .group + .group { margin-top: 28px; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 10px; }
   .card { gap: 9px; }
