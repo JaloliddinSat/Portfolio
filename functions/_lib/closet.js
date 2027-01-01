@@ -43,7 +43,10 @@ const cleanList = (list, label, ids) => {
     if (color !== null && (typeof color !== "string" || !/^#[0-9a-f]{6}$/.test(color))) fail(`The colour of ${name} is not valid.`);
     const brand = entry.brand ?? null;
     if (brand !== null && (typeof brand !== "string" || !brand.trim() || brand.length > 40)) fail(`The brand of ${name} needs to be at most 40 characters.`);
-    return { id: entry.id, name, image, kind, color, brand: brand && brand.trim() };
+    // How dressy it is, as short ids. A piece can suit several styles.
+    const styles = entry.styles ?? [];
+    if (!Array.isArray(styles) || styles.length > 10 || styles.some((style) => typeof style !== "string" || !/^[a-z]{1,20}$/.test(style))) fail(`The style of ${name} is not valid.`);
+    return { id: entry.id, name, image, kind, color, brand: brand && brand.trim(), styles: [...new Set(styles)] };
   });
 };
 

@@ -140,6 +140,10 @@ admin sign-in. Each is a name and a pasted picture.
 - `closet/kinds.mjs` lists the types a piece can be, their icons, and which part
   of an outfit each fills (hats, belts and bags fill none). It also sorts the lists
   into sections: Tops, Jackets, Bottoms, Shoes and Extras.
+- Each piece can suit any of three styles, picked by hand and saved as `styles`:
+  Casual, Business casual and Business formal (`STYLES` in `closet/outfits.mjs`).
+  The row under the tabs narrows all three tabs to one. Pieces without a style only
+  show under Any, and "Pick styles" goes through them one by one.
 - `closet/colour.mjs` finds a piece's colour: the average, in CIELAB, of the
   middle half of its picture. The plain background is traced in from the edges and
   left out. The colour is saved with the piece and can be changed by hand.
@@ -181,13 +185,28 @@ Winter leans towards coats and boots, and summer towards shorts, when the colour
 are about as good. If a layer is missing from the closet, it wears the rest and
 says what to add. These season rules are my own judgement.
 
+The style decides which pieces can be used, and changes the rest:
+
+| Style | Layers | Colours |
+| --- | --- | --- |
+| Casual | the season's | takes more strong colour |
+| Business casual | the season's | strong colours cost more |
+| Business formal | always a blazer over a shirt, and a coat in winter | strong colours cost the most |
+
+A blazer goes where a sweater does, but the shirt under it shows, so that shirt
+counts in full. A blazer and pants of the same colour are a suit and match
+perfectly. Business formal also takes points off for anything but a suit and for a
+shirt that isn't clearly lighter than the blazer, and lets dark shoes and coats go
+with a dark suit, except brown with black.
+
 It takes a random piece for the layer that shows (sweater, hoodie or shirt), adds
 the rest one at a time keeping the best combinations, then picks one of the best.
-A shirt under a sweater or hoodie barely shows, so its colour counts for little. A pair of colours is scored on hue (closer
-is better, and it matters less when either is neutral) and on light/dark contrast;
-neighbouring pieces weigh more. All one colour, several loud colours, and near
-misses such as navy with black lose points. The one rule that isn't colour: dress
-shoes with a hoodie, sweatpants or shorts.
+A shirt under a sweater or hoodie barely shows, so its colour counts for little. A
+pair of colours is scored on hue (closer is better, and it matters less when either
+is neutral) and on light/dark contrast; neighbouring pieces weigh more. All one
+colour, several loud colours, and near misses such as navy with black lose points.
+The one rule that isn't colour: dress shoes or a blazer with a hoodie, sweatpants or
+shorts.
 
 The colour rules come from these. The weights are my own reading of them, not measured:
 
@@ -203,6 +222,14 @@ The colour rules come from these. The weights are my own reading of them, not me
   and [Aquila](https://www.aquila.com.au/style-guide/brown-navy-black-together)
   (search summaries): build on neutrals, let one colour lead, and avoid navy and
   black that are too close in shade.
+- [FashionBeans](https://fashionbeans.com/2017/blazer-trouser-separates-combinations/):
+  a matching navy suit for the boardroom, and contrast as the safe choice when a
+  blazer and trousers don't match.
+- [Gentleman's Gazette](https://www.gentlemansgazette.com/business-casual-capsule-wardrobe/):
+  business casual is dark solids, earthy tones and pastels, not bold hues.
+- [Hugo Boss](https://www.hugoboss.com/uk/boss-men-matching-suits-with-shoes/) and
+  [The Knot](https://theknot.com/content/what-to-wear-with-brown-shoes) (search
+  summaries): black or dark brown shoes with navy or grey suits, black with black.
 
 Browsers keep these files for hours, so raise every `?v=` in `closet/` together
 when any of them changes.

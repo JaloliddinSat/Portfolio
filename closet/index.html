@@ -19,9 +19,9 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/closet/closet.css?v=5" />
-    <script type="module" src="/closet/theme.mjs?v=5"></script>
-    <script type="module" src="/closet/closet.js?v=5"></script>
+    <link rel="stylesheet" href="/closet/closet.css?v=6" />
+    <script type="module" src="/closet/theme.mjs?v=6"></script>
+    <script type="module" src="/closet/closet.js?v=6"></script>
   </head>
   <body>
     <main class="auth-shell" id="auth-shell">
@@ -61,8 +61,9 @@
       </header>
 
       <main>
-        <div id="groups"></div>
+        <div class="words" id="styles" role="group" aria-label="Style" hidden></div>
         <p class="empty" id="empty" hidden></p>
+        <div id="groups"></div>
         <section id="outfits" aria-label="Outfits" hidden></section>
       </main>
 
@@ -91,12 +92,15 @@
           <label class="row"><span>Brand</span><input id="item-brand" maxlength="40" placeholder="Optional" enterkeyhint="done" autocapitalize="words" /></label>
           <div class="brands" id="item-brands" role="group" aria-label="Brands"></div>
           <p class="hint" id="brand-hint" hidden>No logo for this one, so its name will show instead.</p>
+          <p class="label" id="styles-label">Style <span>Pick any that fit</span></p>
+          <div class="style-picks" id="item-styles" role="group" aria-labelledby="styles-label"></div>
           <p class="label" id="kinds-label">Type</p>
           <div class="kinds" id="item-kinds" role="group" aria-labelledby="kinds-label"></div>
         </div>
         <footer>
           <p class="message" id="item-message" role="status" aria-live="polite"></p>
           <button class="quiet" type="button" id="item-remove">Remove</button>
+          <button class="quiet" type="button" id="item-skip" hidden>Skip</button>
           <button class="solid" type="submit" id="item-save">Save</button>
         </footer>
       </form>

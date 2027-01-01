@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 const load = (path) => import(pathToFileURL(`${process.cwd()}/closet/${path}`));
 const { KINDS, grouped, kindIcon, kindOf } = await load('kinds.mjs');
 const { averageColour, colourName, distance, read } = await load('colour.mjs');
-const { SEASONS, SLOTS, explain, gaps, makeOutfit, scoreOutfit, seasonNow, verdict, wearable } = await load('outfits.mjs');
+const { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, makeOutfit, scoreOutfit, seasonNow, verdict, wearable } = await load('outfits.mjs');
 
 // Types
 assert.equal(new Set(KINDS.map(({ id }) => id)).size, KINDS.length);
@@ -17,9 +17,9 @@ for (const { id, slot } of KINDS) {
 assert.equal(kindOf('nonsense'), null);
 
 // The list is in general sections, same types together, otherwise in the order given
-const list = [['a', 'boots'], ['b', 'hoodie'], ['c', 'tshirt'], ['d', null], ['e', 'coat'], ['f', 'tshirt'], ['g', 'belt'], ['h', 'shorts'], ['i', 'nonsense']].map(([id, kind]) => ({ id, kind }));
+const list = [['a', 'boots'], ['b', 'hoodie'], ['c', 'tshirt'], ['d', null], ['e', 'coat'], ['f', 'tshirt'], ['g', 'belt'], ['h', 'shorts'], ['i', 'nonsense'], ['j', 'blazer']].map(([id, kind]) => ({ id, kind }));
 assert.deepEqual(grouped(list).map(({ label, entries }) => `${label}: ${entries.map(({ id }) => id).join('')}`),
-  ['Tops: cfb', 'Jackets: e', 'Bottoms: h', 'Shoes: a', 'Extras: g', 'No type yet: di']);
+  ['Tops: cfb', 'Jackets: je', 'Bottoms: h', 'Shoes: a', 'Extras: g', 'No type yet: di']);
 assert.deepEqual(grouped([]), []);
 for (const { id } of KINDS) assert.notEqual(grouped([{ id, kind: id }])[0].label, 'No type yet', id);
 
@@ -171,13 +171,92 @@ assert.equal(makeOutfit(without('sneakers', 'boots', 'sandals'), { season: 'fall
 const again = new Set();
 for (let i = 0; i < 3; i += 1) assert.equal(makeOutfit([items[0], items[5]], { season: 'winter', seen: again, random }).pieces.bottom.id, 'jeans');
 
+// Styles
+assert.deepEqual(STYLES.map(({ label }) => label), ['Casual', 'Business casual', 'Business formal']);
+for (const { id } of STYLES) assert.match(id, /^[a-z]{1,20}$/, 'the server accepts it');
+assert.ok(hasStyle({ styles: ['casual', 'formal'] }, 'formal') && hasStyle({}, null) && !hasStyle({}, 'casual'));
+
+// Business formal: a suit with a light shirt and dark shoes
+const hexOf = (color) => C[color] || color;
+const suit = (blazer, shirt, pants, shoes, coat) => ({
+  outer: coat ? { kind: 'coat', color: hexOf(coat) } : null, mid: { kind: 'blazer', color: hexOf(blazer) }, top: { kind: 'shirt', color: hexOf(shirt) },
+  bottom: { kind: 'pants', color: hexOf(pants) }, shoes: { kind: 'dressshoes', color: hexOf(shoes) },
+});
+const [charcoal, lightblue, darkbrown] = ['#3a3c41', '#b9d0ea', '#3b2a20'];
+const formal = (...args) => scoreOutfit(suit(...args), 'formal');
+for (const good of [['navy', 'white', 'navy', 'black'], ['navy', lightblue, '#262f4d', darkbrown], [charcoal, 'white', charcoal, 'black', 'black'], ['black', 'white', 'black', 'black']]) {
+  assert.equal(verdict(formal(...good)), 'Great match', `${good}: ${formal(...good)}`);
+  assert.match(explain(suit(...good), 'formal'), /match, like a suit/);
+}
+const classic = formal('navy', 'white', 'navy', 'black');
+for (const worse of [['navy', 'white', 'beige', 'brown'], ['navy', 'black', 'navy', 'black'], ['beige', 'white', 'beige', 'brown'], ['red', 'white', 'red', 'black'], ['navy', 'white', 'black', 'black']]) {
+  assert.ok(formal(...worse) < classic - 8, `${worse}: ${formal(...worse)}`);
+}
+assert.ok(formal('black', 'white', 'black', 'black') > formal('black', 'white', 'black', darkbrown), 'no brown shoes with a black suit');
+assert.match(explain(suit('navy', 'white', 'beige', 'brown'), 'formal'), /isn’t quite a suit/);
+assert.match(explain(suit('navy', 'black', 'navy', 'black'), 'formal'), /much lighter shirt/);
+// The shirt under a blazer shows, unlike one under a sweater
+const sweaterOver = (pieces) => ({ ...pieces, mid: { ...pieces.mid, kind: 'sweater' } });
+assert.ok(scoreOutfit(suit('grey', 'red', 'green', 'white')) < scoreOutfit(sweaterOver(suit('grey', 'red', 'green', 'white'))));
+assert.match(explain({ ...suit('navy', 'white', 'grey', 'black'), bottom: { kind: 'sweatpants', color: C.grey } }), /A blazer looks odd with sweatpants/);
+
+// Strong colours cost more the dressier the style, and nothing changes without one
+const bright = { ...wear('red', 'black', 'blue'), outer: { kind: 'jacket', color: C.yellow } };
+const [casual, any, business] = ['casual', null, 'business'].map((style) => scoreOutfit(bright, style));
+assert.ok(casual > any && any > business, `${[casual, any, business]}`);
+assert.equal(scoreOutfit(wear('white', 'navy', 'white'), 'business'), score('white', 'navy', 'white'));
+
+// Outfits only use pieces of the style, with its layers
+const tagged = (id, kind, color, ...styles) => ({ id, name: id, kind, color: hexOf(color), styles });
+const wardrobe = [
+  tagged('white tee', 'tshirt', 'white', 'casual', 'business'), tagged('red tee', 'tshirt', 'red', 'casual'), tagged('graphic hoodie', 'hoodie', 'green', 'casual'),
+  tagged('jeans', 'jeans', 'denim', 'casual'), tagged('shorts', 'shorts', 'beige', 'casual'), tagged('sneakers', 'sneakers', 'white', 'casual', 'business'), tagged('denim jacket', 'jacket', 'denim', 'casual'),
+  tagged('white shirt', 'shirt', 'white', 'business', 'formal'), tagged('blue shirt', 'shirt', lightblue, 'business', 'formal'), tagged('grey sweater', 'sweater', 'grey', 'business', 'formal'),
+  tagged('navy blazer', 'blazer', 'navy', 'business', 'formal'), tagged('grey blazer', 'blazer', charcoal, 'business', 'formal'),
+  tagged('navy pants', 'pants', '#262f4d', 'business', 'formal'), tagged('grey pants', 'pants', charcoal, 'formal'), tagged('chinos', 'pants', 'beige', 'business'),
+  tagged('oxfords', 'dressshoes', 'black', 'formal'), tagged('brogues', 'dressshoes', 'brown', 'business', 'formal'), tagged('overcoat', 'coat', 'black', 'business', 'formal'),
+  piece('untagged', 'shirt', 'white'),
+];
+const layers = {
+  casual: expected, business: { ...expected, spring: ['mid+top'] }, // its only layer for spring is a sweater or blazer
+  formal: { winter: ['outer+mid+top'], spring: ['mid+top'], summer: ['mid+top'], fall: ['mid+top', 'outer+mid+top'] },
+};
+for (const { id: style } of STYLES) for (const { id: season } of SEASONS) {
+  const outfits = many(wardrobe, { season, style, seen: new Set() }, 40);
+  const where = `${style} ${season}`;
+  assert.ok(outfits.every(({ pieces }) => Object.values(pieces).filter(Boolean).every((item) => item.styles?.includes(style))), where);
+  assert.deepEqual([...new Set(outfits.map(layersOf))].sort(), layers[style][season], where);
+  assert.ok(outfits.every((outfit) => outfit.score === scoreOutfit(outfit.pieces, style)), where);
+  assert.deepEqual(gaps(wardrobe, season, style).must, [], where);
+  const first = many(wardrobe, { season, style }, 40);
+  assert.ok(first.every((outfit) => outfit.score >= 65), `${where}: ${Math.min(...first.map((outfit) => outfit.score))}`);
+  if (style !== 'formal') continue;
+  assert.ok(outfits.every(({ pieces }) => pieces.mid.kind === 'blazer'), where);
+  assert.ok(first.every(({ pieces }) => pieces.mid.id.split(' ')[0] === pieces.bottom.id.split(' ')[0]), `${where}: suits come first`);
+}
+// Any style uses everything, tagged or not
+assert.ok(wearable(wardrobe, 'winter').top.some(({ id }) => id === 'untagged'));
+assert.deepEqual(wearable(items, 'winter', 'casual').top, []);
+
+// What a style is missing
+const only = (...ids) => wardrobe.filter(({ id }) => ids.includes(id));
+assert.deepEqual(gaps([], 'summer', 'formal'), { must: ['a blazer', 'a shirt', 'pants'], nice: ['dress shoes'] });
+assert.deepEqual(gaps(only('navy blazer', 'white shirt', 'navy pants'), 'winter', 'formal'), { must: [], nice: ['a coat', 'dress shoes'] });
+assert.equal(layersOf(makeOutfit(only('navy blazer', 'white shirt', 'navy pants'), { season: 'winter', style: 'formal', random })), 'mid+top');
+assert.deepEqual(gaps(only('grey sweater', 'white shirt', 'navy pants'), 'spring', 'formal').must, ['a blazer']);
+assert.deepEqual(gaps([], 'summer', 'business').must, ['a shirt or polo', 'pants']);
+assert.deepEqual(gaps(only('white shirt', 'chinos'), 'fall', 'business').nice, ['a sweater or blazer', 'shoes']);
+
 // A full closet of clashing colours, the slowest case, stays quick
 const loud = ['#c23434', '#2f9a50', '#e8c24a', '#2f62b5', '#b0309a'];
 const full = Array.from({ length: 500 }, (_, i) => ({ id: `p${i}`, name: 'x', kind: ['tshirt', 'hoodie', 'jeans', 'sneakers', 'coat'][i % 5], color: `${loud[(i * 7) % 5].slice(0, 5)}${(i % 90) + 10}` }));
-const start = performance.now();
-for (const { id: season } of SEASONS) makeOutfit(full, { season, random });
-const each = (performance.now() - start) / 4;
-assert.ok(each < 700, `${each} ms`);
+const dressy = Array.from({ length: 500 }, (_, i) => ({ id: `d${i}`, name: 'x', kind: ['shirt', 'blazer', 'pants', 'dressshoes', 'coat'][i % 5], color: `${loud[(i * 7) % 5].slice(0, 5)}${(i % 90) + 10}`, styles: ['formal'] }));
+for (const [closet, style] of [[full, null], [dressy, 'formal']]) {
+  const start = performance.now();
+  for (const { id: season } of SEASONS) makeOutfit(closet, { season, style, random });
+  const each = (performance.now() - start) / 4;
+  assert.ok(each < 700, `${style}: ${each} ms`);
+}
 
 // Every file must ask for the same version, or browsers mix old and new
 const versions = ['index.html', 'closet.js', 'outfits.mjs'].flatMap((file) =>

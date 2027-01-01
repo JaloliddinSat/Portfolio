@@ -13,6 +13,7 @@ export const KINDS = [
   ["polo", "Polo", "top", `${TEE}M24 10l8 9 8-9M32 19v11`],
   ["sweater", "Sweater", "mid", `${SLEEVES}M18 47h28M6.5 40l8 3M57.5 40l-8 3`],
   ["hoodie", "Hoodie", "mid", "M20 12c-5 1-8 4-9 9L5 47l8 3 5-18v23h28V32l5 18 8-3-6-26c-1-5-4-8-9-9M20 12c0-9 24-9 24 0-1 13-23 13-24 0zM25 38h14l3 10H22z"],
+  ["blazer", "Blazer", "mid", "M24 9l8 22 8-22 6 2c4 1.5 6 5 7 9l6 27-8 3-5-19v24H18V31l-5 19-8-3 6-27c1-4 3-7.5 7-9zM32 31v24M24 9l-4 9 6 1-2 4 8 8M40 9l4 9-6 1 2 4-8 8M37 43h5"],
   ["jacket", "Jacket", "outer", `${SLEEVES}M32 14v41M24 35l3 8M40 35l-3 8`],
   ["coat", "Coat", "outer", "M24 6l-6 2c-4 1.5-6 4-7 8L6 42l7 2 5-15-2 30h32l-2-30 5 15 7-2-5-26c-1-4-3-6.5-7-8l-6-2-8 17zM32 23v36"],
   ["jeans", "Jeans", "bottom", `${LEGS}M17.5 14h29M19 14c0 6 3 8 8 8M45 14c0 6-3 8-8 8`],
@@ -35,13 +36,15 @@ export const kindIcon = (id) =>
   `<svg class="kind-icon" viewBox="0 0 64 64" aria-hidden="true"><path d="${(byId.get(id) || byId.get("other")).path}"/></svg>`;
 
 const GROUPS = [["Tops", ["top", "mid"]], ["Jackets", ["outer"]], ["Bottoms", ["bottom"]], ["Shoes", ["shoes"]], ["Extras", [null]]];
+// A blazer is worn where a sweater is, under a coat, but people look for it with the jackets.
+const sectionSlot = ({ id, slot }) => (id === "blazer" ? "outer" : slot);
 const order = new Map(KINDS.map(({ id }, index) => [id, index]));
 
 /** Sorts pieces into general sections, with the same types side by side. Empty sections are left out. */
 export const grouped = (entries) => [
   ...GROUPS.map(([label, slots]) => ({
     label,
-    entries: entries.filter(({ kind }) => kindOf(kind) && slots.includes(kindOf(kind).slot)).sort((a, b) => order.get(a.kind) - order.get(b.kind)),
+    entries: entries.filter(({ kind }) => kindOf(kind) && slots.includes(sectionSlot(kindOf(kind)))).sort((a, b) => order.get(a.kind) - order.get(b.kind)),
   })),
   { label: "No type yet", entries: entries.filter(({ kind }) => !kindOf(kind)) },
 ].filter((group) => group.entries.length);

@@ -7,8 +7,10 @@
 //  - Neutrals (black, white, grey, navy, denim, brown, beige, olive) go with
 //    anything, so one real colour plus neutrals is the easy win.
 //  - Near misses, like navy with black, look like a mistake.
-import { colourName, distance, hueGap, read } from "./colour.mjs?v=5";
-import { kindOf } from "./kinds.mjs?v=5";
+//  - The dressier the style, the less strong colour. Business formal is a dark
+//    blazer with matching pants, a light shirt and dark shoes.
+import { colourName, distance, hueGap, read } from "./colour.mjs?v=6";
+import { kindOf } from "./kinds.mjs?v=6";
 
 // From the outside in, then down.
 export const SLOTS = ["outer", "mid", "top", "bottom", "shoes"];
@@ -16,18 +18,19 @@ export const SLOTS = ["outer", "mid", "top", "bottom", "shoes"];
 const LONG_BOTTOMS = ["jeans", "pants", "sweatpants"];
 const CLOSED_SHOES = ["sneakers", "boots", "dressshoes"];
 const ANY_TOP = ["tshirt", "longsleeve", "shirt", "polo"];
+const MIDS = ["sweater", "hoodie", "blazer"];
 // What each season wears. `stacks` are the layers it allows, `kinds` the types,
 // and `best` the ones to lean towards when the colours are about as good.
 export const SEASONS = [
   {
     id: "winter", label: "Winter",
     stacks: [["outer", "mid", "top"]], best: ["coat", "boots"],
-    kinds: [...ANY_TOP, "sweater", "hoodie", "jacket", "coat", ...LONG_BOTTOMS, ...CLOSED_SHOES],
+    kinds: [...ANY_TOP, ...MIDS, "jacket", "coat", ...LONG_BOTTOMS, ...CLOSED_SHOES],
   },
   {
     id: "spring", label: "Spring",
     stacks: [["mid", "top"], ["outer", "top"]], best: [],
-    kinds: [...ANY_TOP, "sweater", "hoodie", "jacket", ...LONG_BOTTOMS, ...CLOSED_SHOES],
+    kinds: [...ANY_TOP, ...MIDS, "jacket", ...LONG_BOTTOMS, ...CLOSED_SHOES],
   },
   {
     id: "summer", label: "Summer",
@@ -37,10 +40,41 @@ export const SEASONS = [
   {
     id: "fall", label: "Fall",
     stacks: [["mid", "top"], ["outer", "mid", "top"]], best: [],
-    kinds: [...ANY_TOP, "sweater", "hoodie", "jacket", "coat", ...LONG_BOTTOMS, ...CLOSED_SHOES],
+    kinds: [...ANY_TOP, ...MIDS, "jacket", "coat", ...LONG_BOTTOMS, ...CLOSED_SHOES],
   },
 ];
 export const seasonOf = (id) => SEASONS.find((season) => season.id === id);
+
+// How dressy an outfit is. Pieces carry the ids of the styles they suit. `loud` is
+// how much strong colour a style takes (1 is one loud piece) before each bit more
+// costs `cost`, and `needs` is how its missing pieces are described.
+export const STYLES = [
+  { id: "casual", label: "Casual", loud: 2.2, cost: 0.12, needs: {} },
+  {
+    id: "business", label: "Business casual", loud: 1, cost: 0.3,
+    needs: { summerTop: "a shirt or polo", bottom: "pants", summerBottom: "pants", mid: "a sweater or blazer", layer: "a sweater, blazer or jacket" },
+  },
+  {
+    id: "formal", label: "Business formal", loud: 0.5, cost: 0.3, best: ["coat", "dressshoes"],
+    needs: { bottom: "pants", outer: "a coat", shoes: "dress shoes" },
+  },
+];
+const ANY_STYLE = { loud: 1.6, cost: 0.12, needs: {} };
+export const styleOf = (id) => STYLES.find((style) => style.id === id) || ANY_STYLE;
+export const hasStyle = (item, style) => !style || Boolean(item.styles?.includes(style));
+
+/** The layers to wear. Business formal is always a blazer over a shirt. */
+const layersFor = (season, style) => {
+  const { stacks } = seasonOf(season);
+  if (style !== "formal") return stacks;
+  const withBlazer = stacks.filter((stack) => stack.includes("mid"));
+  return withBlazer.length ? withBlazer : [["mid", "top"]];
+};
+const isAllowed = (kind, season, style) => {
+  if (style === "formal" && kindOf(kind)?.slot === "mid") return kind === "blazer";
+  return seasonOf(season).kinds.includes(kind);
+};
+
 /** The season on a date, north of the equator. */
 export const seasonNow = (date = new Date()) => ["winter", "spring", "summer", "fall"][Math.floor(((date.getMonth() + 1) % 12) / 3)];
 
@@ -82,40 +116,73 @@ export const pairScore = (hexA, hexB) => {
   const contrast = apart < 5 ? 0.6 : along(CONTRAST, Math.abs(a.l - b.l));
   return 0.55 * hue + 0.45 * contrast;
 };
-const pairs = new Map(); // every pair is scored many times while picking
-const pairOf = (hexA, hexB) => {
-  const key = hexA + hexB;
-  if (!pairs.has(key)) pairs.set(key, pairScore(hexA, hexB));
-  return pairs.get(key);
+/** Every pair of colours is compared many times while picking, so each answer is kept. */
+const remembered = (compare) => {
+  const answers = new Map();
+  return (hexA, hexB) => {
+    const key = hexA + hexB;
+    if (!answers.has(key)) answers.set(key, compare(hexA, hexB));
+    return answers.get(key);
+  };
 };
+const pairOf = remembered(pairScore);
 
 const CASUAL = new Set(["hoodie", "sweatpants", "shorts"]);
-/** The one rule that isn't about colour: the piece dress shoes look odd with. */
-const dressShoesClash = ({ shoes, mid, top, bottom }) =>
-  (shoes?.kind === "dressshoes" ? [mid, top, bottom].find((item) => item && CASUAL.has(item.kind)) : null);
+/** The one rule that isn't about colour: dress shoes or a blazer with something too casual for them. */
+const tooCasual = ({ shoes, mid, top, bottom }) => {
+  const dressy = mid?.kind === "blazer" ? mid : shoes?.kind === "dressshoes" ? shoes : null;
+  const casual = dressy && [mid, top, bottom].find((item) => item && CASUAL.has(item.kind));
+  return casual ? { dressy, casual } : null;
+};
 
-/** An outfit's score out of 100. `pieces` maps slots to items. */
-export const scoreOutfit = (pieces) => {
+// Two pictures of one suit rarely average to exactly the same colour.
+const SAME_CLOTH = 8;
+const isSameCloth = remembered((hexA, hexB) => distance(read(hexA), read(hexB)) < SAME_CLOTH);
+const isSuit = ({ mid, bottom }) => mid?.kind === "blazer" && bottom?.kind === "pants" && isSameCloth(mid.color, bottom.color);
+// Dark shoes and coats go with a dark suit without any contrast, except brown with black.
+const isDarkPair = remembered((hexA, hexB) => {
+  if (read(hexA).l >= 45 || read(hexB).l >= 45) return false;
+  const names = [colourName(hexA), colourName(hexB)];
+  return !(names.includes("black") && names.some((name) => name.includes("brown")));
+});
+/** In business formal the shirt is clearly lighter than the blazer, which also rules out pale suits. */
+const isShirtLighter = ({ mid, top }) => read(top.color).l - read(mid.color).l >= 25;
+
+/** An outfit's score out of 100. `pieces` maps slots to items, and `style` is how dressy it should be. */
+export const scoreOutfit = (pieces, style = null) => {
   const { outer, mid, top, bottom, shoes } = pieces;
-  // A shirt under a sweater or hoodie barely shows, so it counts for little.
+  const formal = style === "formal";
+  const suit = isSuit(pieces);
+  // A shirt under a sweater or hoodie barely shows, so it counts for little. A
+  // blazer is worn open at the top, so the shirt under it counts in full.
+  const isOpen = mid?.kind === "blazer";
   const body = mid || top;
-  const under = mid ? top : null;
+  const under = mid && !isOpen ? top : null;
+  const shirt = isOpen ? top : null;
+  const match = (one, two) => {
+    if (suit && one === mid && two === bottom) return 1;
+    const score = pairOf(one.color, two.color);
+    return formal && (one === outer || two === shoes) && isDarkPair(one.color, two.color) ? Math.max(score, 0.92) : score;
+  };
   // Neighbouring pieces matter most.
-  const showing = [[body, bottom, 3], [bottom, shoes, 2], [body, shoes, 1], [outer, body, 2], [outer, bottom, 2], [outer, shoes, 1]]
+  const showing = [[body, bottom, 3], [bottom, shoes, 2], [body, shoes, 1], [outer, body, 2], [outer, bottom, 2], [outer, shoes, 1], [mid, shirt, 2], [shirt, bottom, 1]]
     .filter(([one, two]) => one && two)
-    .map(([one, two, weight]) => ({ weight, score: pairOf(one.color, two.color) }));
+    .map(([one, two, weight]) => ({ weight, score: match(one, two) }));
   const all = under ? [...showing, { weight: 1, score: pairOf(mid.color, under.color) }] : showing;
   const average = all.reduce((sum, { weight, score }) => sum + weight * score, 0) / all.reduce((sum, { weight }) => sum + weight, 0);
   // One bad pairing spoils an outfit more than an average shows.
   let score = 0.75 * average + 0.25 * Math.min(...showing.map((pair) => pair.score));
 
-  const worn = [outer, body, bottom, shoes].filter(Boolean);
+  const worn = [outer, body, shirt, bottom, shoes].filter(Boolean);
   const colours = worn.map((item) => read(item.color));
   const matchyMatchy = colours.every((one) => colours.every((two) => distance(one, two) < 14));
   if (matchyMatchy) score -= 0.08;
   const loud = worn.reduce((sum, item) => sum + loudness(item.color), 0) + (under ? 0.4 * loudness(under.color) : 0);
-  score -= 0.12 * Math.max(0, loud - 1.6);
-  if (dressShoesClash(pieces)) score -= 0.25;
+  const { loud: allowed, cost } = styleOf(style);
+  score -= cost * Math.max(0, loud - allowed);
+  if (tooCasual(pieces)) score -= 0.25;
+  if (formal && mid && !suit) score -= 0.12;
+  if (formal && mid && top && !isShirtLighter(pieces)) score -= 0.12;
   return Math.round(clamp(score) * 100);
 };
 
@@ -124,11 +191,12 @@ export const verdict = (score) => (score >= 86 ? "Great match" : score >= 76 ? "
 const BE_PLURAL = new Set(["bottom", "shoes"]);
 const called = (slot, item) => `${colourName(item.color)} ${kindOf(item.kind).label.toLowerCase()}`;
 
-/** One or two plain sentences on why the colours do or don't work. */
-export const explain = (pieces) => {
+/** A few plain sentences on why the colours do or don't work. */
+export const explain = (pieces, style = null) => {
   const { mid, top, bottom } = pieces;
   const body = mid || top;
-  const under = mid ? top : null; // barely shows
+  const isBlazer = mid?.kind === "blazer";
+  const under = mid && !isBlazer ? top : null; // barely shows
   const isLoud = (item) => loudness(item.color) > 0.42;
   const loud = SLOTS.filter((slot) => pieces[slot] && pieces[slot] !== under).map((slot) => [slot, pieces[slot]]).filter(([, item]) => isLoud(item));
   const lines = [];
@@ -154,10 +222,13 @@ export const explain = (pieces) => {
   const upper = mid ? kindOf(mid.kind).label.toLowerCase() : "top";
   const shade = read(body.color).l - read(bottom.color).l;
   const below = kindOf(bottom.kind).label.toLowerCase();
-  if (Math.abs(shade) >= 25) lines.push(`The ${upper} is ${shade > 0 ? "lighter" : "darker"} than the ${below}, which gives clear contrast.`);
+  if (isSuit(pieces)) lines.push("The blazer and pants match, like a suit.");
+  else if (style === "formal" && isBlazer) lines.push(`The blazer and ${below} don’t match, so it isn’t quite a suit.`);
+  else if (Math.abs(shade) >= 25) lines.push(`The ${upper} is ${shade > 0 ? "lighter" : "darker"} than the ${below}, which gives clear contrast.`);
   else if (Math.abs(shade) < 18 && distance(read(body.color), read(bottom.color)) >= 5) lines.push(`The ${upper} and ${below} are close in shade, so there’s little contrast.`);
-  const casual = dressShoesClash(pieces);
-  if (casual) lines.push(`Dress shoes look odd with ${casual === mid || casual === top ? "a " : ""}${kindOf(casual.kind).label.toLowerCase()}.`);
+  if (style === "formal" && isBlazer && top && !isShirtLighter(pieces)) lines.push("A dark blazer with a much lighter shirt would look more formal.");
+  const clash = tooCasual(pieces);
+  if (clash) lines.push(`${clash.dressy === mid ? "A blazer looks" : "Dress shoes look"} odd with ${clash.casual === mid || clash.casual === top ? "a " : ""}${kindOf(clash.casual.kind).label.toLowerCase()}.`);
   return lines.join(" ");
 };
 
@@ -173,31 +244,41 @@ const shuffled = (list, random) => {
   return copy;
 };
 
-/** Pieces that can go in an outfit that season, by slot. */
-export const wearable = (items, season) => {
-  const { kinds } = seasonOf(season);
-  return Object.fromEntries(SLOTS.map((slot) => [slot, items.filter((item) => item.color && kinds.includes(item.kind) && slotOf(item) === slot)]));
+/** Pieces that can go in an outfit of that season and style, by slot. */
+export const wearable = (items, season, style = null) => {
+  const ready = items.filter((item) => item.color && hasStyle(item, style) && isAllowed(item.kind, season, style));
+  return Object.fromEntries(SLOTS.map((slot) => [slot, ready.filter((item) => slotOf(item) === slot)]));
 };
 
+const NEEDS = {
+  top: "a shirt", summerTop: "a T-shirt, shirt or polo", bottom: "pants or jeans", summerBottom: "shorts or pants",
+  outer: "a jacket or coat", mid: "a sweater or hoodie", layer: "a sweater, hoodie or jacket", shoes: "shoes",
+};
 /** What to add before a season can be dressed properly, in words. `must` is what no outfit can do without. */
-export const gaps = (items, season) => {
-  const has = wearable(items, season);
+export const gaps = (items, season, style = null) => {
+  const has = wearable(items, season, style);
+  const needs = { ...NEEDS, ...styleOf(style).needs };
   const summer = season === "summer";
+  if (style === "formal") {
+    const must = [!has.mid.length && "a blazer", !has.top.length && needs.top, !has.bottom.length && needs.bottom];
+    const nice = [season === "winter" && !has.outer.length && needs.outer, !has.shoes.length && needs.shoes];
+    return { must: must.filter(Boolean), nice: nice.filter(Boolean) };
+  }
   const body = summer ? has.top.length : has.top.length + has.mid.length;
-  const must = [!body && (summer ? "a T-shirt, shirt or polo" : "a shirt"), !has.bottom.length && (summer ? "shorts or pants" : "pants or jeans")];
+  const must = [!body && (summer ? needs.summerTop : needs.top), !has.bottom.length && (summer ? needs.summerBottom : needs.bottom)];
   const nice = [
-    season === "winter" && !has.outer.length && "a jacket or coat",
-    ["winter", "fall"].includes(season) && !has.mid.length && "a sweater or hoodie",
-    season === "spring" && !has.mid.length && !has.outer.length && "a sweater, hoodie or jacket",
+    season === "winter" && !has.outer.length && needs.outer,
+    ["winter", "fall"].includes(season) && !has.mid.length && needs.mid,
+    season === "spring" && !has.mid.length && !has.outer.length && needs.layer,
     Boolean(body) && !has.top.length && "a shirt to go underneath",
-    !has.shoes.length && "shoes",
+    !has.shoes.length && needs.shoes,
   ];
   return { must: must.filter(Boolean), nice: nice.filter(Boolean) };
 };
 
-/** The season's layers that this closet can make, holding on to kept pieces. */
-const stacksFor = (season, choices, isKept) => {
-  const { stacks } = seasonOf(season);
+/** The layers that this closet can make, holding on to kept pieces. */
+const stacksFor = (season, style, choices, isKept) => {
+  const stacks = layersFor(season, style);
   let can = stacks.filter((stack) => stack.every((slot) => choices[slot].length));
   if (!can.length) {
     // Something is missing, so wear as many of the layers as there are.
@@ -215,11 +296,11 @@ const stacksFor = (season, choices, isKept) => {
  * over while there are others. `kept` pins items by slot, and `seen` (a Set this
  * fills) stops the same outfit coming straight back.
  */
-export const makeOutfit = (items, { season, kept = {}, seen = new Set(), random = Math.random }) => {
-  const choices = wearable(items, season);
-  if (gaps(items, season).must.length) return null;
+export const makeOutfit = (items, { season, style = null, kept = {}, seen = new Set(), random = Math.random }) => {
+  const choices = wearable(items, season, style);
+  if (gaps(items, season, style).must.length) return null;
   const isKept = (slot) => choices[slot].some(({ id }) => id === kept[slot]);
-  const stacks = shuffled(stacksFor(season, choices, isKept), random);
+  const stacks = shuffled(stacksFor(season, style, choices, isKept), random);
   for (const slot of SLOTS) if (isKept(slot)) choices[slot] = choices[slot].filter(({ id }) => id === kept[slot]);
 
   // Taking turns between the season's kinds of layering.
@@ -227,7 +308,8 @@ export const makeOutfit = (items, { season, kept = {}, seen = new Set(), random 
   const queues = stacks.map((stack) => shuffled(choices[startSlot(stack)], random).map((start) => ({ stack, start })));
   const starts = Array.from({ length: STARTS_TO_TRY }, (_, turn) => queues.map((queue) => queue[turn])).flat().filter(Boolean).slice(0, STARTS_TO_TRY);
 
-  const rank = (pieces) => scoreOutfit(pieces) + LEANING * Object.values(pieces).filter((item) => item && seasonOf(season).best.includes(item.kind)).length;
+  const favourites = styleOf(style).best || seasonOf(season).best;
+  const rank = (pieces) => scoreOutfit(pieces, style) + LEANING * Object.values(pieces).filter((item) => item && favourites.includes(item.kind)).length;
 
   // Adds one piece at a time, carrying on with only the best so far.
   const outfitsFor = ({ stack, start }) => {
@@ -239,7 +321,7 @@ export const makeOutfit = (items, { season, kept = {}, seen = new Set(), random 
       if (choices[slot].length && (slot !== "outer" || stack.includes("outer"))) looks = best(looks.flatMap((pieces) => withEach(pieces, slot)), PARTIALS_KEPT);
     }
     if (first === "mid" && stack.includes("top")) looks = looks.flatMap((pieces) => best(withEach(pieces, "top"), UNDERS_EACH));
-    return looks.map((pieces) => ({ pieces, key: keyOf(pieces), score: scoreOutfit(pieces), rank: rank(pieces) }));
+    return looks.map((pieces) => ({ pieces, key: keyOf(pieces), score: scoreOutfit(pieces, style), rank: rank(pieces) }));
   };
 
   let best = null;
@@ -257,7 +339,7 @@ export const makeOutfit = (items, { season, kept = {}, seen = new Set(), random 
   if (seen.size > 1 && (!best || best.highest < bestSeen - 15)) {
     const last = [...seen].pop();
     seen.clear();
-    const again = makeOutfit(items, { season, kept, seen: new Set([last]), random });
+    const again = makeOutfit(items, { season, style, kept, seen: new Set([last]), random });
     seen.add(keyOf(again.pieces));
     return again;
   }
