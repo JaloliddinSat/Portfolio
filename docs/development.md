@@ -222,6 +222,14 @@ colour, several loud colours, and near misses such as navy with black lose point
 The one rule that isn't colour: dress shoes or a blazer with a hoodie, sweatpants or
 shorts.
 
+That random pick is behind "New outfit". The list of best outfits (`rankOutfits`)
+instead scores every outfit there is, highest first, always with the kept pieces.
+Outfits that only differ in an overshadowed shirt count once, and equal scores take
+turns with the pieces. Above 60,000 possible outfits, only the best unfinished ones
+get the next piece; that gave the same list as scoring everything on random closets
+of up to 78 pieces. Picking a season or style shows the best outfit first, and
+picking one from the list moves it up.
+
 The colour rules come from these. The weights are my own reading of them, not measured:
 
 - [Gray et al. 2014](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0102772):

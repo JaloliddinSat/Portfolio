@@ -151,10 +151,24 @@ html.theme-fading, html.theme-fading * {
 .piece-actions > :hover, .card:hover + .piece-actions .keep { color: var(--text); }
 .card[aria-pressed="true"] + .piece-actions .keep { color: var(--text); font-weight: 500; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
 .match { max-width: 62ch; margin-top: 32px; }
-.match h2 { font-size: 1.25rem; letter-spacing: -0.015em; }
-.match h2 span { margin-left: 6px; color: var(--muted); font-size: 0.875rem; font-weight: 400; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.palette { display: flex; height: 32px; margin-bottom: 20px; overflow: hidden; border-radius: 3px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); }
+.palette .swatch { flex: 1; height: auto; border-radius: 0; box-shadow: none; }
+.match h2, #ranking h2 { font-size: 1.25rem; letter-spacing: -0.015em; }
+.match h2 span, #ranking h2 span { margin-left: 6px; color: var(--muted); font-size: 0.875rem; font-weight: 400; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .match p, .note { margin-top: 6px; color: var(--muted); }
 .note { max-width: 62ch; margin-top: 20px; }
+
+/* Every outfit from the highest score down. The one on show is marked like other choices. */
+#ranking { margin-top: 56px; }
+#ranking ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 4px 20px; margin: 8px -8px 0; }
+.ranked { display: grid; grid-template-columns: 32px repeat(5, minmax(0, 1fr)); gap: 4px; align-items: center; width: 100%; padding: 8px; border-radius: 6px; }
+.ranked-score { color: var(--muted); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.ranked:hover .ranked-score, .ranked[aria-pressed="true"] .ranked-score { color: var(--text); }
+.ranked[aria-pressed="true"] { background: var(--surface); }
+.ranked[aria-pressed="true"] .ranked-score { font-weight: 500; }
+.ranked .is-blank { padding: 25%; }
+#show-more { margin-top: 8px; font-size: 0.875rem; }
+::view-transition-group(*) { animation-duration: 360ms; }
 .note button { margin-right: 10px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- add and edit ---------- */
@@ -239,6 +253,9 @@ html.theme-fading, html.theme-fading * {
   .piece-actions { font-size: 0.8125rem; }
   .piece-actions > * { padding: 6px 0; }
   .match { margin-top: 12px; }
+  .palette { height: 20px; margin-bottom: 12px; }
+  #ranking { margin-top: 40px; }
+  .ranked .photo { aspect-ratio: 1; }
 
   /* In reach of a thumb, with room under the page for it. */
   #new-outfit { position: fixed; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; z-index: 2; box-shadow: 0 0 0 12px var(--bg); }

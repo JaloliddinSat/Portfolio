@@ -1,8 +1,8 @@
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=8";
-import { averageColour, colourName } from "./colour.mjs?v=8";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=8";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=8";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, makeOutfit, overshadows, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=8";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=9";
+import { averageColour, colourName } from "./colour.mjs?v=9";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=9";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=9";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=9";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -197,8 +197,7 @@ const drawStyles = () => {
 $("#styles").append(...[{ id: "", label: "Any" }, ...STYLES].map(({ id, label }) => {
   const button = h("button", { type: "button", textContent: label, onclick: () => {
     style = id || null;
-    seen.clear();
-    worn = null;
+    startOver();
     render();
     button.scrollIntoView({ block: "nearest", inline: "nearest" });
   } });
@@ -230,12 +229,30 @@ const seen = new Set();
 let worn = null; // slot → id of what is showing
 let season = seasonNow();
 
-const newOutfit = (hold = kept) => {
-  const made = makeOutfit(closet.items, { season, style, kept: hold, seen });
-  worn = made && Object.fromEntries(SLOTS.map((slot) => [slot, made.pieces[slot]?.id || null]));
+const MORE = 12;
+let listed = MORE; // how many outfits the ranking shows
+let ranking = { of: "", outfits: [] };
+
+const wear = (pieces) => {
+  worn = pieces ? Object.fromEntries(SLOTS.map((slot) => [slot, pieces[slot]?.id || null])) : null;
   // Let go of anything the season or style has no place for.
   for (const slot of SLOTS) if (worn?.[slot] !== kept[slot]) delete kept[slot];
 };
+const newOutfit = (hold = kept) => wear(makeOutfit(closet.items, { season, style, kept: hold, seen })?.pieces);
+
+/** The highest scoring outfits with the kept pieces, and one more than is listed to tell if there are more. */
+const ranked = () => {
+  const of = JSON.stringify([closet.items, season, style, kept, listed]);
+  if (ranking.of !== of) ranking = { of, outfits: rankOutfits(closet.items, { season, style, kept, limit: listed + 1 }) };
+  return ranking.outfits;
+};
+const wearBest = () => {
+  const [best] = ranked();
+  wear(best?.pieces);
+  if (best) seen.add(keyOf(best.pieces));
+};
+/** After picking another season or style, the best outfit shows first. */
+const startOver = () => { seen.clear(); worn = null; listed = MORE; };
 
 // What is showing, looked up again in case a piece was edited or removed.
 const currentPieces = () => {
@@ -277,6 +294,56 @@ const pieceCard = (slot, item, isOvershadowed) => {
       isOvershadowed ? null : h("button", { type: "button", textContent: `Not for ${seasonName()}`, ariaLabel: `Not for ${seasonName()}: ${fullName(item)}`, onclick: () => notForSeason(slot, item) })));
 };
 
+const stillness = matchMedia("(prefers-reduced-motion: reduce)");
+/** Shows an outfit from the ranking, its pictures moving up to where the outfit is. */
+const moveUp = (pieces, row) => {
+  const show = () => {
+    wear(pieces);
+    render();
+    scrollTo({ top: 0, behavior: "instant" });
+    $("#ranking [aria-pressed='true']")?.focus({ preventScroll: true });
+  };
+  if (!document.startViewTransition || stillness.matches) { show(); return; }
+  const slots = SLOTS.filter((slot) => pieces[slot]);
+  const nameAll = (photos, isOn = true) => photos.forEach((picture, index) => { picture.style.viewTransitionName = isOn ? `piece-${slots[index]}` : ""; });
+  nameAll(document.querySelectorAll(".outfit .photo"), false);
+  nameAll(row.querySelectorAll(".photo"));
+  const move = document.startViewTransition(async () => {
+    show();
+    const photos = [...document.querySelectorAll(".outfit .photo")];
+    nameAll(photos);
+    const drawn = Promise.all(photos.map((picture) => picture.querySelector("img")?.decode().catch(() => {})));
+    await Promise.race([drawn, new Promise((resolve) => { setTimeout(resolve, 300); })]);
+  });
+  move.ready.catch(() => {}); // picking another one straight away skips the rest of this move
+  move.finished.finally(() => nameAll(document.querySelectorAll(".outfit .photo"), false));
+};
+
+const thumb = (item) => (item.image ? photo(item) : h("span", { className: "photo is-blank", innerHTML: kindIcon(item.kind) }));
+const rankingList = (shown, score) => {
+  const outfits = ranked();
+  // The outfit on show may have another hidden shirt than the one listed, with the same score.
+  const isSame = ({ pieces }) => SLOTS.every((slot) => pieces[slot]?.id === shown[slot]?.id || (slot === "top" && overshadows(shown.mid)));
+  const same = outfits.find((outfit) => outfit.score === score && isSame(outfit));
+  if (same) same.pieces = shown;
+  const keeping = SLOTS.filter((slot) => kept[slot]).map((slot) => shown[slot].name);
+  return h("section", { id: "ranking", ariaLabel: "Best outfits" },
+    h("h2", {}, "Best outfits", keeping.length ? h("span", { textContent: `with ${new Intl.ListFormat("en").format(keeping)}` }) : null),
+    h("ul", {}, ...outfits.slice(0, listed).map((outfit) => {
+      const pieces = SLOTS.map((slot) => outfit.pieces[slot]).filter(Boolean);
+      return h("li", {}, h("button", {
+        type: "button", className: "ranked", ariaPressed: String(outfit === same), ariaLabel: `${outfit.score} out of 100: ${pieces.map(({ name }) => name).join(", ")}`,
+        onclick: (event) => moveUp(outfit.pieces, event.currentTarget),
+      }, h("span", { className: "ranked-score", textContent: outfit.score }), ...pieces.map(thumb)));
+    })),
+    outfits.length > listed ? h("button", { type: "button", className: "quiet", id: "show-more", textContent: "Show more", onclick: () => {
+      const from = listed;
+      listed += MORE;
+      render();
+      document.querySelectorAll(".ranked")[from].focus({ preventScroll: true });
+    } }) : null);
+};
+
 const renderOutfit = () => {
   const view = $("#outfits");
   const { must, nice } = gaps(closet.items, season, style);
@@ -284,7 +351,7 @@ const renderOutfit = () => {
   const where = style ? ` in ${styleOf(style).label}` : "";
   const seasons = h("div", { className: "words", role: "group", ariaLabel: "Season" }, ...SEASONS.map(({ id, label }) => h("button", {
     type: "button", id: `season-${id}`, textContent: label, ariaPressed: String(id === season),
-    onclick: () => { season = id; seen.clear(); newOutfit(); render(); $(`#season-${id}`).focus(); },
+    onclick: () => { season = id; startOver(); render(); $(`#season-${id}`).focus(); },
   })));
 
   // Things that can't be used yet, each a button that opens it.
@@ -301,7 +368,7 @@ const renderOutfit = () => {
     return;
   }
 
-  if (!currentPieces()) newOutfit();
+  if (!currentPieces()) wearBest();
   const pieces = currentPieces();
   const shown = SLOTS.filter((slot) => pieces[slot]);
   const score = scoreOutfit(pieces, style);
@@ -313,9 +380,11 @@ const renderOutfit = () => {
     h("div", { className: "outfit-bar" }, seasons, again),
     outfit,
     h("div", { className: "match" },
+      h("div", { className: "palette", ariaHidden: "true" }, ...shown.map((slot) => swatch(pieces[slot].color))),
       h("h2", {}, verdict(score), h("span", { textContent: `${score} out of 100` })),
       h("p", { textContent: explain(pieces, style) })),
     ...(nice.length ? [h("p", { className: "note", textContent: `For a full ${seasonName()} outfit you still need ${list(nice)}${where}.` })] : []),
+    rankingList(pieces, score),
     ...notes);
 };
 

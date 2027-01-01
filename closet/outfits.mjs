@@ -9,8 +9,8 @@
 //  - Near misses, like navy with black, look like a mistake.
 //  - The dressier the style, the less strong colour. Business formal is a dark
 //    blazer with matching pants, a light shirt and dark shoes.
-import { colourName, distance, hueGap, read } from "./colour.mjs?v=8";
-import { kindOf } from "./kinds.mjs?v=8";
+import { colourName, distance, hueGap, read } from "./colour.mjs?v=9";
+import { kindOf } from "./kinds.mjs?v=9";
 
 // From the outside in, then down.
 export const SLOTS = ["outer", "mid", "top", "bottom", "shoes"];
@@ -97,15 +97,27 @@ const along = (points, value) => {
   return y1 + ((value - x1) / (x2 - x1)) * (y2 - y1);
 };
 
+/** Colours are looked at many times while picking, so each answer is kept. */
+const remembered = (work) => {
+  const answers = new Map(); // a map for each first colour, which is far quicker than joining the two
+  return (hexA, hexB) => {
+    let known = answers.get(hexA);
+    if (!known) answers.set(hexA, known = new Map());
+    let answer = known.get(hexB);
+    if (answer === undefined) known.set(hexB, answer = work(hexA, hexB));
+    return answer;
+  };
+};
+
 /** 0 for a neutral, 1 for a loud colour. */
-export const loudness = (hex) => {
+export const loudness = remembered((hex) => {
   const { l, c, h } = read(hex);
   let loud = clamp((c - 10) / 35);
   if (h > 240 && h < 305 && c < 38) loud *= 0.4; // navy and denim
   if (h > 45 && h < 118 && c < 40) loud *= 0.45; // brown, tan, beige, olive
   if (l < 25) loud *= 0.6; // very dark colours read close to black
   return loud;
-};
+});
 
 // Same family, neighbours, the awkward middle, then opposites (red and green are
 // about 115 apart here, blue and orange 135), which guides call bold but workable.
@@ -123,15 +135,6 @@ export const pairScore = (hexA, hexB) => {
   const contrast = apart < 5 ? 0.6 : along(CONTRAST, Math.abs(a.l - b.l));
   return 0.55 * hue + 0.45 * contrast;
 };
-/** Every pair of colours is compared many times while picking, so each answer is kept. */
-const remembered = (compare) => {
-  const answers = new Map();
-  return (hexA, hexB) => {
-    const key = hexA + hexB;
-    if (!answers.has(key)) answers.set(key, compare(hexA, hexB));
-    return answers.get(key);
-  };
-};
 const pairOf = remembered(pairScore);
 
 const CASUAL = new Set(["hoodie", "sweatpants", "shorts"]);
@@ -145,6 +148,7 @@ const tooCasual = ({ shoes, mid, top, bottom }) => {
 // Two pictures of one suit rarely average to exactly the same colour.
 const SAME_CLOTH = 8;
 const isSameCloth = remembered((hexA, hexB) => distance(read(hexA), read(hexB)) < SAME_CLOTH);
+const isAlike = remembered((hexA, hexB) => distance(read(hexA), read(hexB)) < 14);
 const isSuit = ({ mid, bottom }) => mid?.kind === "blazer" && bottom?.kind === "pants" && isSameCloth(mid.color, bottom.color);
 // Dark shoes and coats go with a dark suit without any contrast, except brown with black.
 const isDarkPair = remembered((hexA, hexB) => {
@@ -179,8 +183,7 @@ export const scoreOutfit = (pieces, style = null) => {
   let score = 0.75 * average + 0.25 * Math.min(...showing.map((pair) => pair.score));
 
   const worn = [outer, body, shirt, bottom, shoes].filter(Boolean);
-  const colours = worn.map((item) => read(item.color));
-  const matchyMatchy = colours.every((one) => colours.every((two) => distance(one, two) < 14));
+  const matchyMatchy = worn.every((one) => worn.every((two) => isAlike(one.color, two.color)));
   if (matchyMatchy) score -= 0.08;
   const loud = worn.reduce((sum, item) => sum + loudness(item.color), 0) + (under ? 0.4 * loudness(under.color) : 0);
   const { loud: allowed, cost } = styleOf(style);
@@ -242,7 +245,7 @@ const LEANING = 5; // points a season's best types are worth when choosing
 const STARTS_TO_TRY = 12;
 const PARTIALS_KEPT = 30; // unfinished outfits carried on to the next piece
 const UNDERS_EACH = 4; // shirts tried under each finished look
-const keyOf = (pieces) => SLOTS.map((slot) => pieces[slot]?.id || "-").join("|");
+export const keyOf = (pieces) => SLOTS.map((slot) => pieces[slot]?.id || "-").join("|");
 const shuffled = (list, random) => {
   const copy = [...list];
   for (let i = copy.length - 1; i > 0; i -= 1) { const j = Math.floor(random() * (i + 1)); [copy[i], copy[j]] = [copy[j], copy[i]]; }
@@ -309,15 +312,9 @@ const stacksFor = (season, style, choices, kept) => {
   return can.filter((stack) => keeps(stack) === most);
 };
 
-/**
- * Takes a random sweater, hoodie or shirt (whichever shows), then finds what
- * suits it best, layered for the season. Pieces that nothing suits are passed
- * over while there are others. `kept` pins items by slot, and `seen` (a Set this
- * fills) stops the same outfit coming straight back.
- */
-export const makeOutfit = (items, { season, style = null, kept = {}, seen = new Set(), random = Math.random }) => {
+/** What can be worn and in which layers, with the kept pieces as the only choice for their slot. */
+const prepare = (items, { season, style, kept }) => {
   const choices = wearable(items, season, style);
-  if (gaps(items, season, style).must.length) return null;
   const pin = (slot, id) => {
     const isKept = choices[slot].some((item) => item.id === id);
     if (isKept) choices[slot] = choices[slot].filter((item) => item.id === id);
@@ -328,7 +325,105 @@ export const makeOutfit = (items, { season, style = null, kept = {}, seen = new 
   const fits = pin("top", kept.top);
   if (fits) pin("under", kept.top);
   else if (choices.mid.some(overshadows) && pin("under", kept.top)) choices.mid = choices.mid.filter(overshadows);
-  const stacks = shuffled(stacksFor(season, style, choices, kept), random);
+  return { choices, stacks: stacksFor(season, style, choices, kept) };
+};
+const NOTHING = { outer: null, mid: null, top: null, bottom: null, shoes: null };
+const favouritesIn = (pieces, season, style) => {
+  const favourites = styleOf(style).best || seasonOf(season).best;
+  return Object.values(pieces).filter((item) => item && favourites.includes(item.kind)).length;
+};
+
+/**
+ * The hidden shirts worth comparing. All that counts under a sweater is how well the
+ * two colours go together and how loud the shirt is, so one that another beats on
+ * both can't give a higher score.
+ */
+const contenders = (mid, shirts) => {
+  const rated = shirts.map((top) => ({ top, pair: pairOf(mid.color, top.color), loud: loudness(top.color) })).sort((a, b) => b.pair - a.pair || a.loud - b.loud);
+  let quietest = Infinity;
+  return rated.filter(({ loud }) => loud < quietest && ((quietest = loud), true)).map(({ top }) => top);
+};
+
+// Up to this many possible outfits, a ranking compares every one. Beyond it, only the
+// best unfinished ones get the next piece, which hardly ever misses any.
+const MOST_COMPARED = 60000;
+/**
+ * The `limit` highest scoring outfits, highest first. Outfits that only differ in
+ * an overshadowed shirt count once, and where scores are equal it goes for
+ * pieces that aren't in the list yet.
+ */
+export const rankOutfits = (items, { season, style = null, kept = {}, limit = 12 }) => {
+  if (gaps(items, season, style).must.length) return [];
+  const { choices, stacks } = prepare(items, { season, style, kept });
+
+  // Each start is what shows on top, with the slots to add and the shirts that could be hidden under it.
+  const starts = [...new Map(stacks.map((stack) => [stack.join(), stack])).values()].flatMap((stack) => {
+    const rest = ["bottom", "shoes", ...(stack.includes("outer") ? ["outer"] : [])].filter((slot) => choices[slot].length);
+    if (!stack.includes("mid")) return choices.top.map((top) => ({ pieces: { ...NOTHING, top }, rest, hidden: [] }));
+    return choices.mid.filter((mid) => !stack.includes("top") || topsWith(choices, mid).length).map((mid) => ({
+      pieces: { ...NOTHING, mid },
+      rest: stack.includes("top") && !overshadows(mid) ? ["bottom", "top", ...rest.slice(1)] : rest,
+      hidden: stack.includes("top") && overshadows(mid) ? contenders(mid, choices.under) : [],
+    }));
+  });
+  const possible = starts.reduce((sum, { rest }) => sum + rest.reduce((count, slot) => count * choices[slot].length, 1), 0);
+  const widest = Math.max(...SLOTS.map((slot) => choices[slot].length));
+  const width = possible <= MOST_COMPARED ? Infinity : Math.max(4, Math.floor(MOST_COMPARED / (starts.length * widest)));
+  const scored = (pieces) => ({ pieces, score: scoreOutfit(pieces, style) });
+  const byScore = (a, b) => b.score - a.score;
+  const looks = starts.flatMap(({ pieces, rest, hidden }) => {
+    let some = [pieces];
+    for (const slot of rest) {
+      if (some.length > width) some = some.map(scored).sort(byScore).slice(0, width).map((look) => look.pieces);
+      some = some.flatMap((unfinished) => choices[slot].map((item) => ({ ...unfinished, [slot]: item })));
+    }
+    return some.map((done) => ({ ...scored(done), hidden }));
+  }).sort(byScore);
+
+  // Add the hidden shirts, until nothing that's left could still make the list.
+  const found = [];
+  let highest = [];
+  for (const look of looks) {
+    // The hidden shirt is at most a quarter of the average, which is 75 of the 100 points.
+    const couldReach = look.score + 0.19 * (100 - look.score) + 1;
+    if (highest.length === limit && couldReach < highest[limit - 1]) break;
+    const score = look.hidden.length ? Math.max(...look.hidden.map((top) => scoreOutfit({ ...look.pieces, top }, style))) : look.score;
+    if (highest.length === limit && score < highest[limit - 1]) continue;
+    found.push({ ...look, score, lean: favouritesIn(look.pieces, season, style) });
+    if (highest.length < limit || score > highest[limit - 1]) highest = [...highest, score].sort((a, b) => b - a).slice(0, limit);
+  }
+
+  const used = new Map();
+  const repeats = (pieces) => SLOTS.reduce((sum, slot) => sum + (used.get(pieces[slot]?.id) || 0), 0);
+  const leastOf = (list, count) => list.reduce((least, one) => (count(one) < count(least) ? one : least));
+  const ranked = [];
+  found.sort((a, b) => b.score - a.score || b.lean - a.lean);
+  while (found.length && ranked.length < limit) {
+    const ties = found.filter(({ score }) => score === found[0].score);
+    found.splice(0, ties.length);
+    while (ties.length && ranked.length < limit) {
+      const next = leastOf(ties, ({ pieces }) => repeats(pieces));
+      ties.splice(ties.indexOf(next), 1);
+      // Any hidden shirt that scores the same will do, so they take turns as well.
+      const shirts = next.hidden.length ? choices.under.map((top) => scored({ ...next.pieces, top })).filter(({ score }) => score === next.score) : [next];
+      const { pieces } = leastOf(shirts, (look) => repeats(look.pieces));
+      for (const slot of SLOTS) if (pieces[slot]) used.set(pieces[slot].id, (used.get(pieces[slot].id) || 0) + 1);
+      ranked.push({ pieces, score: next.score });
+    }
+  }
+  return ranked;
+};
+
+/**
+ * Takes a random sweater, hoodie or shirt (whichever shows), then finds what
+ * suits it best, layered for the season. Pieces that nothing suits are passed
+ * over while there are others. `kept` pins items by slot, and `seen` (a Set this
+ * fills) stops the same outfit coming straight back.
+ */
+export const makeOutfit = (items, { season, style = null, kept = {}, seen = new Set(), random = Math.random }) => {
+  if (gaps(items, season, style).must.length) return null;
+  const { choices, stacks: possible } = prepare(items, { season, style, kept });
+  const stacks = shuffled(possible, random);
 
   // Taking turns between the season's kinds of layering.
   const startSlot = (stack) => (stack.includes("mid") ? "mid" : "top");
@@ -336,15 +431,14 @@ export const makeOutfit = (items, { season, style = null, kept = {}, seen = new 
   const queues = stacks.map((stack) => shuffled(startsFor(stack), random).map((start) => ({ stack, start })));
   const starts = Array.from({ length: STARTS_TO_TRY }, (_, turn) => queues.map((queue) => queue[turn])).flat().filter(Boolean).slice(0, STARTS_TO_TRY);
 
-  const favourites = styleOf(style).best || seasonOf(season).best;
-  const rank = (pieces) => scoreOutfit(pieces, style) + LEANING * Object.values(pieces).filter((item) => item && favourites.includes(item.kind)).length;
+  const rank = (pieces) => scoreOutfit(pieces, style) + LEANING * favouritesIn(pieces, season, style);
 
   // Adds one piece at a time, carrying on with only the best so far.
   const outfitsFor = ({ stack, start }) => {
     const first = startSlot(stack);
     const best = (list, count) => list.map((pieces) => ({ pieces, rank: rank(pieces) })).sort((a, b) => b.rank - a.rank).slice(0, count).map(({ pieces }) => pieces);
     const withEach = (pieces, slot) => shuffled(slot === "top" ? topsWith(choices, start) : choices[slot], random).map((item) => ({ ...pieces, [slot]: item }));
-    let looks = [{ outer: null, mid: null, top: null, bottom: null, shoes: null, [first]: start }];
+    let looks = [{ ...NOTHING, [first]: start }];
     for (const slot of ["bottom", "shoes", "outer"]) {
       if (choices[slot].length && (slot !== "outer" || stack.includes("outer"))) looks = best(looks.flatMap((pieces) => withEach(pieces, slot)), PARTIALS_KEPT);
     }

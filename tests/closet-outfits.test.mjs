@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 const load = (path) => import(pathToFileURL(`${process.cwd()}/closet/${path}`));
 const { KINDS, grouped, kindIcon, kindOf } = await load('kinds.mjs');
 const { averageColour, colourName, distance, read } = await load('colour.mjs');
-const { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, makeOutfit, overshadows, scoreOutfit, seasonNow, seasonsOf, verdict, wearable } = await load('outfits.mjs');
+const { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, scoreOutfit, seasonNow, seasonsOf, topsWith, verdict, wearable } = await load('outfits.mjs');
 
 // Types
 assert.equal(new Set(KINDS.map(({ id }) => id)).size, KINDS.length);
@@ -313,14 +313,56 @@ for (const [kept, expectedLooks] of [
   [{ top: 'tee' }, ['sweater+tee+pants']], [{ top: 'tee', mid: 'blazer' }, ['blazer+proper+pants']],
 ]) assert.deepEqual(looks([tee, proper, sweater, blazer, jacket, pants], 'spring', { kept }), expectedLooks);
 
+// The ranking is the true highest scores: the same as scoring every outfit there is
+const scoreAll = (closet, season, style) => {
+  const choices = wearable(closet, season, style);
+  const best = new Map(); // outfits that only differ in a hidden shirt count once
+  for (const stack of new Set(expected[season])) {
+    const from = (slot) => (stack.includes(slot) ? choices[slot] : [null]);
+    for (const mid of from('mid')) for (const top of topsWith(choices, mid)) for (const bottom of choices.bottom) for (const shoes of choices.shoes) for (const outer of from('outer')) {
+      const pieces = { outer, mid, top, bottom, shoes };
+      const key = keyOf(overshadows(mid) ? { ...pieces, top: null } : pieces);
+      best.set(key, Math.max(best.get(key) || 0, scoreOutfit(pieces, style)));
+    }
+  }
+  return [...best.values()].sort((a, b) => b - a);
+};
+for (const [closet, style] of [[items, null], [wardrobe, null], [wardrobe, 'casual']]) for (const { id: season } of SEASONS) for (const limit of [5, 12, 40]) {
+  const list = rankOutfits(closet, { season, style, limit });
+  const where = `${style} ${season} ${limit}`;
+  assert.deepEqual(list.map(({ score }) => score), scoreAll(closet, season, style).slice(0, limit), where);
+  assert.ok(list.every(({ pieces, score }) => score === scoreOutfit(pieces, style)), where);
+  assert.equal(new Set(list.map(({ pieces }) => keyOf(pieces))).size, list.length, where);
+  // Showing more only adds to the end
+  assert.deepEqual(rankOutfits(closet, { season, style, limit: limit + 7 }).slice(0, limit).map(({ pieces }) => keyOf(pieces)), list.map(({ pieces }) => keyOf(pieces)), where);
+}
+// No random outfit beats the first in the list
+for (const { id: style } of STYLES) for (const { id: season } of SEASONS) {
+  const [{ score: highest }] = rankOutfits(wardrobe, { season, style });
+  assert.ok(many(wardrobe, { season, style }, 30).every((outfit) => outfit.score <= highest), `${style} ${season}`);
+}
+// Kept pieces are in every outfit of the list
+for (const [season, kept] of [['winter', { bottom: 'green pants' }], ['spring', { mid: 'navy hoodie' }], ['spring', { outer: 'denim jacket', shoes: 'brown boots' }], ['fall', { top: 'red tee' }]]) {
+  const list = rankOutfits(items, { season, kept });
+  assert.ok(list.length > 1);
+  for (const { pieces } of list) for (const [slot, id] of Object.entries(kept)) assert.equal(pieces[slot]?.id, id, `${season}: ${id}`);
+}
+assert.ok(rankOutfits([tee, proper, sweater, blazer, pants], { season: 'spring', style: 'business', kept: { top: 'tee' } }).every(({ pieces }) => pieces.mid.id === 'sweater'));
+// Equal scores take turns with the pieces, hidden shirts included
+const plain = [...['a', 'b', 'c'].map((id) => piece(id, 'tshirt', 'white')), piece('hoodie', 'hoodie', 'grey'), ...['d', 'e', 'f'].map((id) => piece(id, 'jeans', 'denim'))];
+assert.equal(new Set(rankOutfits(plain, { season: 'spring', limit: 3 }).flatMap(({ pieces }) => [pieces.top.id, pieces.bottom.id])).size, 6);
+// Fewer outfits than asked for, or none
+assert.equal(rankOutfits([items[0], items[5]], { season: 'winter' }).length, 1);
+assert.deepEqual(rankOutfits([], { season: 'winter' }), []);
+
 // A full closet of clashing colours, the slowest case, stays quick
 const loud = ['#c23434', '#2f9a50', '#e8c24a', '#2f62b5', '#b0309a'];
 const full = Array.from({ length: 500 }, (_, i) => ({ id: `p${i}`, name: 'x', kind: ['tshirt', 'hoodie', 'jeans', 'sneakers', 'coat'][i % 5], color: `${loud[(i * 7) % 5].slice(0, 5)}${(i % 90) + 10}` }));
 const dressy = Array.from({ length: 500 }, (_, i) => ({ id: `d${i}`, name: 'x', kind: ['shirt', 'blazer', 'pants', 'dressshoes', 'coat'][i % 5], color: `${loud[(i * 7) % 5].slice(0, 5)}${(i % 90) + 10}`, styles: ['formal'] }));
 for (const [closet, style] of [[full, null], [dressy, 'formal']]) {
   const start = performance.now();
-  for (const { id: season } of SEASONS) makeOutfit(closet, { season, style, random });
-  const each = (performance.now() - start) / 4;
+  for (const { id: season } of SEASONS) { makeOutfit(closet, { season, style, random }); rankOutfits(closet, { season, style }); }
+  const each = (performance.now() - start) / 8;
   assert.ok(each < 700, `${style}: ${each} ms`);
 }
 
