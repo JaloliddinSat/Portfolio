@@ -15,18 +15,20 @@ export const rgbToLab = (red, green, blue) => {
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 };
 
-const labToHex = ([l, a, b]) => {
+/** L, a and b → red, green and blue from 0 to 1 in linear light, which can fall outside that. */
+export const labToLinear = (l, a, b) => {
   const fy = (l + 16) / 116;
   const x = uncurve(fy + a / 500) * 0.95047;
   const y = uncurve(fy);
   const z = uncurve(fy - b / 200) * 1.08883;
-  const channels = [
+  return [
     3.2404542 * x - 1.5371385 * y - 0.4985314 * z,
     -0.969266 * x + 1.8760108 * y + 0.041556 * z,
     0.0556434 * x - 0.2040259 * y + 1.0572252 * z,
   ];
-  return `#${channels.map((value) => Math.round(Math.min(1, Math.max(0, toGamma(Math.max(0, value)))) * 255).toString(16).padStart(2, "0")).join("")}`;
 };
+export const toByte = (linear) => Math.round(Math.min(1, Math.max(0, toGamma(Math.max(0, linear)))) * 255);
+const labToHex = (lab) => `#${labToLinear(...lab).map((value) => toByte(value).toString(16).padStart(2, "0")).join("")}`;
 
 const known = new Map();
 /** Hex colour → { l, a, b, c, h }. */
@@ -49,42 +51,59 @@ export const hueHex = (angle) => labToHex([68, 46 * Math.cos(angle * Math.PI / 1
 const BACKGROUND_TOLERANCE = 4; // small enough that an off-white shirt survives on white
 const MIDDLE = 0.5; // the share of the width and height that counts as the middle
 
+const LINEAR = Float64Array.from({ length: 256 }, (_, value) => toLinear(value / 255));
+
 /**
- * A picture (RGBA pixels) as { width, height, labs, background }. The plain background is
- * traced in from the edges, so a white shirt's own white isn't taken for it.
+ * A picture (RGBA pixels) as { width, height, l, a, b, background, backdrop }, with a number
+ * for each pixel. The plain background is traced in from the edges, so a white shirt's own
+ * white isn't taken for it. `backdrop` is its colour, or null for a busy photo that has none.
  */
 export const readPicture = (pixels, width, height) => {
   const count = width * height;
-  const labs = Array.from({ length: count }, (_, i) => rgbToLab(pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2]));
+  const [l, a, b] = [new Float64Array(count), new Float64Array(count), new Float64Array(count)];
+  for (let i = 0; i < count; i += 1) {
+    const [red, green, blue] = [LINEAR[pixels[i * 4]], LINEAR[pixels[i * 4 + 1]], LINEAR[pixels[i * 4 + 2]]];
+    const x = curve((0.4124564 * red + 0.3575761 * green + 0.1804375 * blue) / 0.95047);
+    const y = curve(0.2126729 * red + 0.7151522 * green + 0.072175 * blue);
+    const z = curve((0.0193339 * red + 0.119192 * green + 0.9503041 * blue) / 1.08883);
+    l[i] = 116 * y - 16; a[i] = 500 * (x - y); b[i] = 200 * (y - z);
+  }
+  const picture = { width, height, l, a, b, background: null, backdrop: null };
+  return Object.assign(picture, traceBackground(picture));
+};
 
+/** Finds the plain background from the edges in: what's within `tolerance` of their usual colour. */
+export const traceBackground = ({ width, height, l, a, b }, tolerance = BACKGROUND_TOLERANCE) => {
+  const count = width * height;
   const edges = [];
   for (let x = 0; x < width; x += 1) edges.push(x, (height - 1) * width + x);
   for (let y = 1; y < height - 1; y += 1) edges.push(y * width, y * width + width - 1);
-  const median = (channel) => edges.map((i) => labs[i][channel]).sort((a, b) => a - b)[edges.length >> 1];
-  const backdrop = [median(0), median(1), median(2)];
-  const isBackdrop = (i) => Math.hypot(labs[i][0] - backdrop[0], labs[i][1] - backdrop[1], labs[i][2] - backdrop[2]) < BACKGROUND_TOLERANCE;
+  const median = (channel) => edges.map((i) => channel[i]).sort((one, two) => one - two)[edges.length >> 1];
+  const [backL, backA, backB] = [median(l), median(a), median(b)];
+  const isBackdrop = (i) => Math.hypot(l[i] - backL, a[i] - backA, b[i] - backB) < tolerance;
 
   const background = new Uint8Array(count);
   const queue = edges.filter(isBackdrop);
   // A busy photo has no plain background to trace.
-  if (queue.length > edges.length / 2) {
-    for (const i of queue) background[i] = 1;
-    while (queue.length) {
-      const i = queue.pop();
-      const x = i % width;
-      for (const next of [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width]) {
-        if (next >= 0 && next < count && !background[next] && isBackdrop(next)) { background[next] = 1; queue.push(next); }
-      }
-    }
+  if (queue.length <= edges.length / 2) return { background, backdrop: null };
+  for (const i of queue) background[i] = 1;
+  const visit = (i) => { if (!background[i] && isBackdrop(i)) { background[i] = 1; queue.push(i); } };
+  while (queue.length) {
+    const i = queue.pop();
+    const x = i % width;
+    if (x > 0) visit(i - 1);
+    if (x < width - 1) visit(i + 1);
+    if (i >= width) visit(i - width);
+    if (i < count - width) visit(i + width);
   }
-  return { width, height, labs, background };
+  return { background, backdrop: { l: backL, a: backA, b: backB } };
 };
 
 /** The average of these pixels without the background, unless less than `least` of them would be left. */
-const averageOf = ({ labs, background }, all, least) => {
+const averageOf = ({ l, a, b, background }, all, least) => {
   const clothes = all.filter((i) => !background[i]);
   const used = clothes.length > all.length * least ? clothes : all;
-  return labToHex([0, 1, 2].map((channel) => used.reduce((sum, i) => sum + labs[i][channel], 0) / used.length));
+  return labToHex([l, a, b].map((channel) => used.reduce((sum, i) => sum + channel[i], 0) / used.length));
 };
 
 /**
@@ -127,21 +146,40 @@ const isFringe = ({ width, height, background }, i) => {
   return false;
 };
 
-/** The colour of what's in a circle. Its background only counts when there's hardly anything else. */
+const ALIKE = 14; // how far apart two pixels of one cloth can be, with its weave and folds
+
+/**
+ * The colour of most of what's in a circle, so on a stripe the cloth beside it doesn't mix in.
+ * The background only counts when there's hardly anything else.
+ */
 export const colourAt = (picture, at, reach) => {
   const inside = circle(picture, at, reach);
   const clear = inside.filter((i) => !isFringe(picture, i));
-  return averageOf(picture, clear.length > inside.length * 0.06 ? clear : inside, 0.06);
+  const some = clear.length > inside.length * 0.06 ? clear : inside;
+  const { l, a, b } = picture;
+  const step = Math.ceil(some.length / 60);
+  let most = some;
+  let best = 0;
+  for (let index = 0; index < some.length; index += step) {
+    const one = some[index];
+    const alike = some.filter((i) => Math.hypot(l[i] - l[one], a[i] - a[one], b[i] - b[one]) < ALIKE);
+    if (alike.length > best) { best = alike.length; most = alike; }
+  }
+  return averageOf(picture, most, 0.06);
 };
 
-/** Where a circle of that size covers the clothes best, as near the middle as it can. */
+/** Where a circle of that size covers the clothes best: as even a part as it can, near the middle. */
 export const clothesAt = (picture, reach) => {
+  const { l, a, b } = picture;
   let best = null;
   for (let row = 1; row < 20; row += 1) for (let column = 1; column < 20; column += 1) {
     const at = { x: column / 20, y: row / 20 };
     const inside = circle(picture, at, reach);
     const cover = inside.filter((i) => !picture.background[i]).length / inside.length;
-    const worth = cover - Math.hypot(at.x - 0.5, at.y - 0.5) * 0.5;
+    const mean = (channel) => inside.reduce((sum, i) => sum + channel[i], 0) / inside.length;
+    const [meanL, meanA, meanB] = [mean(l), mean(a), mean(b)];
+    const uneven = inside.reduce((sum, i) => sum + Math.hypot(l[i] - meanL, a[i] - meanA, b[i] - meanB), 0) / inside.length;
+    const worth = cover - Math.hypot(at.x - 0.5, at.y - 0.5) * 0.5 - uneven * 0.02;
     if (!best || worth > best.worth + 1e-9) best = { at, worth };
   }
   return best.at;
@@ -156,6 +194,8 @@ const NAMES = [
   ["green", "#3f8a55"], ["light green", "#a5cda8"], ["olive", "#6a6c40"], ["dark green", "#234a38"], ["teal", "#2b8087"],
   ["light blue", "#9cc0e2"], ["denim blue", "#4c6f9c"], ["blue", "#2f62b5"], ["navy", "#232f52"], ["purple", "#6f4f9e"], ["lavender", "#bcaedd"],
 ];
+/** Every colour that has a name, as [name, hex]. */
+export const COLOURS = NAMES;
 /** The sample for one of the names above. */
 export const colourCalled = (name) => NAMES.find(([one]) => one === name)[1];
 export const colourName = (hex) => {

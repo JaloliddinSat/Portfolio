@@ -168,7 +168,12 @@ admin sign-in. Each is a name and a pasted picture.
   left out. The colour is saved with the piece and can be changed by hand.
 - Pressing the colour on a picture opens it with a ring to drag onto the clothes. The colour
   is the average of what's in the ring (`colourAt`), again without the background. The ring
-  starts where there's most clothing (`clothesAt`). "Automatic" goes back to the first one.
+  starts where there's most clothing (`clothesAt`).
+- Picking another colour there changes the picture (`closet/recolour.mjs`): everything about
+  the colour in the ring moves to the new one in CIELAB. Lightness keeps its differences, so
+  folds and shadows stay. The background, prints and other colours stay too, and at the
+  blurred edge only the clothes' share changes. Until the piece is saved it can be changed
+  again from the original. What's saved is the new picture, and the old one is deleted.
 - `closet/brands.mjs` lists the brands offered when adding a piece. A typed brand
   is saved as text, and shows its logo if it's on the list. To add a logo, put a
   one-colour SVG, cropped tight, in `assets/brands/` and list it with its width

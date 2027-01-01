@@ -64,6 +64,33 @@ near(average((x, y) => (x > 20 && x < 80 && y > 20 && y < 80 ? '#3f8a55' : (x * 
   near(colourAt(legs, at, reach), '#6a6c40');
 }
 
+// Another colour for the clothes: shading and prints stay, and the background isn't touched
+{
+  const { recolour } = await load('recolour.mjs');
+  const tee = (cloth, shadow, { back = '#ffffff', print = '#f6f6f4' } = {}) => painted((x, y) => (x < 20 || x > 79 || y < 10 || y > 89 ? back : x > 40 && x < 60 && y > 40 && y < 55 ? print : x < 35 ? shadow : cloth));
+  const at = (pixels, x, y) => `#${[0, 1, 2].map((i) => pixels[(y * 100 + x) * 4 + i].toString(16).padStart(2, '0')).join('')}`;
+  for (const [cloth, shadow] of [['#1c1c1e', '#101012'], ['#c23434', '#8f2424'], ['#4c6f9c', '#3a5678']]) for (const to of ['#d2bd9a', '#232f52', '#f6f6f4', '#1c1c1e', '#6a6c40']) {
+    const [pixels] = tee(cloth, shadow);
+    const before = Uint8ClampedArray.from(pixels);
+    const out = recolour(readPicture(pixels, 100, 100), pixels, cloth, to);
+    assert.deepEqual(pixels, before, 'the picture itself stays as it was');
+    near(at(out, 65, 70), to, 8);
+    assert.ok(read(at(out, 27, 70)).l < read(at(out, 65, 70)).l, `${cloth} to ${to}: the shadow is still darker`);
+    assert.equal(at(out, 50, 47), '#f6f6f4', `${cloth} to ${to}: the print stays`);
+    for (const [x, y] of [[0, 0], [19, 50], [80, 50], [50, 95]]) assert.equal(at(out, x, y), '#ffffff', 'so does the background');
+  }
+  // An off-white shirt on white, which are nearly the same
+  const [pale] = tee('#f4f3ef', '#d8d7d3', { print: '#1c1c1e' });
+  const navy = recolour(readPicture(pale, 100, 100), pale, '#f4f3ef', '#232f52');
+  near(at(navy, 65, 70), '#232f52', 10);
+  assert.deepEqual([at(navy, 50, 47), at(navy, 5, 5)], ['#1c1c1e', '#ffffff']);
+  // Only the part that's pointed at, of two
+  const [both] = painted((x, y) => (x < 20 || x > 79 || y < 10 || y > 89 ? '#ffffff' : y < 50 ? '#c23434' : '#232f52'));
+  const half = recolour(readPicture(both, 100, 100), both, '#c23434', '#6a6c40');
+  near(at(half, 50, 30), '#6a6c40', 4);
+  assert.equal(at(half, 50, 70), '#232f52');
+}
+
 for (const [hex, name] of [['#111113', 'black'], ['#ffffff', 'white'], ['#25365f', 'navy'], ['#6d6f3c', 'olive'], ['#c93a37', 'red'], ['#9a9da1', 'grey']]) assert.equal(colourName(hex), name);
 
 // Scores follow the rules

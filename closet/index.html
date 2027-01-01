@@ -25,9 +25,9 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/closet/closet.css?v=17" />
-    <script type="module" src="/closet/theme.mjs?v=17"></script>
-    <script type="module" src="/closet/closet.js?v=17"></script>
+    <link rel="stylesheet" href="/closet/closet.css?v=18" />
+    <script type="module" src="/closet/theme.mjs?v=18"></script>
+    <script type="module" src="/closet/closet.js?v=18"></script>
   </head>
   <body>
     <main class="auth-shell" id="auth-shell">
@@ -168,15 +168,17 @@
             <div class="crop" id="aim">
               <div class="crop-stage">
                 <img id="aim-image" alt="" draggable="false" />
+                <canvas id="aim-tinted" aria-hidden="true"></canvas>
                 <div class="ring" id="ring" tabindex="0" role="group" aria-label="Where the colour comes from. Arrow keys move it."></div>
               </div>
             </div>
             <div class="aimed">
               <span class="colour" id="aim-colour"></span>
-              <span class="tip-text" aria-live="polite"><span id="aim-name"></span><span>Drag the ring onto the clothes. The background is left out.</span></span>
+              <span class="tip-text" aria-live="polite"><span id="aim-name"></span><span id="aim-help"></span></span>
             </div>
+            <div class="tints" id="tints" role="group" aria-label="Change it to"></div>
             <div class="aim-tools">
-              <button class="chip" type="button" id="aim-auto">Automatic</button>
+              <button class="chip" type="button" id="aim-undo">Original</button>
               <label class="chip">Any colour<input id="aim-any" type="color" aria-label="Any colour" /></label>
             </div>
           </div>

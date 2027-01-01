@@ -1,9 +1,10 @@
-import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=17";
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=17";
-import { clothesAt, colourAt, colourName, hueHex, middleColour, read, readPicture } from "./colour.mjs?v=17";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=17";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=17";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=17";
+import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=18";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=18";
+import { COLOURS, clothesAt, colourAt, colourName, hueHex, middleColour, read, readPicture } from "./colour.mjs?v=18";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=18";
+import { recolour } from "./recolour.mjs?v=18";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=18";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=18";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -861,26 +862,30 @@ const shrink = async (blob, crop = WHOLE) => {
     context.fillStyle = "#ffffff";
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, image.naturalWidth * crop.x, image.naturalHeight * crop.y, width, height, 0, 0, canvas.width, canvas.height);
-    const encode = (type) => new Promise((resolve) => canvas.toBlob(resolve, type, 0.86));
-    const webp = await encode("image/webp");
-    return webp?.type === "image/webp" ? webp : await encode("image/jpeg"); // Safari can't write WebP
+    return await encode(canvas);
   } finally {
     URL.revokeObjectURL(url);
   }
 };
+const encode = async (canvas) => {
+  const as = (type) => new Promise((resolve) => canvas.toBlob(resolve, type, 0.86));
+  const webp = await as("image/webp");
+  return webp?.type === "image/webp" ? webp : await as("image/jpeg"); // Safari can't write WebP
+};
 
-/** A small copy of a picture with its background traced, for finding colours in it. */
-const openPicture = async (source) => {
+/** A copy of a picture with its background traced, for finding colours in it. `side` is its longest. */
+const openPicture = async (source, side = 120) => {
   const image = new Image();
   image.src = source;
   await image.decode();
-  const scale = 120 / Math.max(image.naturalWidth, image.naturalHeight);
+  const scale = side / Math.max(image.naturalWidth, image.naturalHeight);
   const width = Math.max(8, Math.round(image.naturalWidth * scale));
   const height = Math.max(8, Math.round(image.naturalHeight * scale));
   const context = h("canvas", { width, height }).getContext("2d", { willReadFrequently: true });
   context.imageSmoothingQuality = "high";
   context.drawImage(image, 0, 0, width, height);
-  return readPicture(context.getImageData(0, 0, width, height).data, width, height);
+  const { data } = context.getImageData(0, 0, width, height);
+  return Object.assign(readPicture(data, width, height), { data });
 };
 /** The average colour of the middle of a picture, or null if it can't be read. */
 const pictureColour = (source) => openPicture(source).then(middleColour).catch(() => null);
@@ -901,8 +906,9 @@ const NO_PICTURE = "There’s no picture copied yet. Copy one, then paste it her
 
 /* ---------- add and edit ---------- */
 
-// { entry (null when adding), key, image, picture, preview, original, crop, kind, color, styles, seasons, tagging }
-// `picture` is what will be uploaded, cut from `original` at `crop`.
+// { entry (null when adding), key, image, picture, preview, original, crop, kind, color, styles, seasons, tagging, tint }
+// `picture` is what will be uploaded, cut from `original` at `crop`. `tint` is there once it has
+// another colour: { at, from, to, plain }, where `plain` is the picture as it was before.
 let editing = null;
 
 const showMessage = (text, state = "error") => {
@@ -910,7 +916,9 @@ const showMessage = (text, state = "error") => {
   itemMessage.dataset.state = state;
 };
 
-const shownPicture = () => editing.preview || (editing.image ? imageUrl(editing.image) : "");
+const pictureOf = ({ preview, image }) => preview || (image ? imageUrl(image) : "");
+const shownPicture = () => pictureOf(editing);
+const forget = (preview) => { if (preview) URL.revokeObjectURL(preview); };
 const drawPicture = () => {
   const source = shownPicture();
   $("#paste-image").hidden = !source;
@@ -1050,7 +1058,8 @@ const openEntry = (entry = null, { tagging = false, idea = null } = {}) => {
   stopAim();
   picker.close();
   colours.close();
-  if (editing?.preview) URL.revokeObjectURL(editing.preview);
+  forget(editing?.preview);
+  forget(editing?.tint?.plain.preview);
   if (!entry && !idea && tab === "outfits") openTab("items");
   editing = { entry, key: idea || tab === "wants" ? "wants" : "items", image: entry?.image || null, picture: null, preview: "", original: null, crop: WHOLE, kind: (entry || idea)?.kind || null, color: (entry || idea)?.color || null, styles: entry ? [...(entry.styles || [])] : style ? [style] : [], seasons: entry?.seasons ?? null, tagging };
   const left = tagging ? toTag().length : 0;
@@ -1082,9 +1091,10 @@ const usePicture = async (blob) => {
     const picture = await shrink(blob);
     const preview = URL.createObjectURL(picture);
     const color = await pictureColour(preview);
-    if (editing !== current) { URL.revokeObjectURL(preview); return; }
-    if (current.preview) URL.revokeObjectURL(current.preview);
-    Object.assign(current, { picture, preview, original: blob, crop: WHOLE, color: color || current.color });
+    if (editing !== current) { forget(preview); return; }
+    forget(current.preview);
+    forget(current.tint?.plain.preview);
+    Object.assign(current, { picture, preview, original: blob, crop: WHOLE, color: color || current.color, tint: null });
     showMessage("");
     drawPicture();
     drawChoices();
@@ -1154,9 +1164,10 @@ const finishCrop = async () => {
   // The colour follows the picture, unless it was changed by hand.
   const isOwn = current.color && current.color !== await pictureColour(shown);
   const color = isOwn ? null : await pictureColour(preview);
-  if (editing !== current) { URL.revokeObjectURL(preview); return; }
-  if (current.preview) URL.revokeObjectURL(current.preview);
-  Object.assign(current, { picture, preview, crop, color: color || current.color });
+  if (editing !== current) { forget(preview); return; }
+  forget(current.preview);
+  forget(current.tint?.plain.preview);
+  Object.assign(current, { picture, preview, crop, color: color || current.color, tint: null });
   stopCrop();
   drawPicture();
   drawChoices();
@@ -1209,25 +1220,60 @@ $("#crop-done").addEventListener("click", () => finishCrop().then(() => $("#crop
 
 /* ---------- the colour of the clothes ---------- */
 
+// The ring says which part is the clothes. What's in it gives the colour, and is what
+// changes when another colour is picked.
 const ring = $("#ring");
-let aiming = null; // { picture, auto, at, color } while pointing at the clothes, or null
+const tinted = $("#aim-tinted");
+const PREVIEW_SIDE = 640; // enough to choose by; the picture itself is done in full at the end
+// { source, picture, large, at, from, color, to, was }: `from` is the colour in the ring, once it
+// has been moved or is needed, and `to` the new one. `was` is how it all was without any changes.
+let aiming = null;
 let isAiming = null; // the finger or mouse that moves the ring
 
+const reachOfRing = () => {
+  const { width, height } = $("#aim-image").getBoundingClientRect();
+  return { x: ring.clientWidth / 2 / width, y: ring.clientHeight / 2 / height };
+};
+
+let painting = 0;
+/** Shows the new colour, at most once for each time the screen is drawn. */
+const paint = () => {
+  cancelAnimationFrame(painting);
+  painting = requestAnimationFrame(() => {
+    if (!aiming) return;
+    const { large, from, to } = aiming;
+    const isNew = tinted.hidden;
+    tinted.hidden = !to;
+    if (!to) return;
+    Object.assign(tinted, { width: large.width, height: large.height });
+    tinted.getContext("2d").putImageData(new ImageData(recolour(large, large.data, from, to), large.width, large.height), 0, 0);
+    if (isNew) animate(tinted, { opacity: 0 }, { duration: 160, easing: "ease-out" });
+  });
+};
 const drawAim = () => {
-  const { at, auto, color } = aiming;
-  if (at) { ring.style.left = `${at.x * 100}%`; ring.style.top = `${at.y * 100}%`; }
-  ring.style.setProperty("--found", color || "#888888");
-  $("#aim-colour").style.background = color || "none";
-  setText($("#aim-name"), color ? capital(colourName(color)) : "No colour yet");
-  $("#aim-auto").disabled = color === auto;
-  $("#aim-any").value = color || "#888888";
+  const { at, color, to, was } = aiming;
+  const shown = to || color;
+  ring.style.left = `${at.x * 100}%`;
+  ring.style.top = `${at.y * 100}%`;
+  ring.style.setProperty("--found", shown || "#888888");
+  $("#aim-colour").style.background = shown || "none";
+  setText($("#aim-name"), shown ? capital(colourName(shown)) : "No colour yet");
+  setText($("#aim-help"), to ? "Only what’s like the part in the ring changes. Drag it to pick another part." : "Drag the ring onto the clothes, then pick a colour to change them to.");
+  for (const button of $("#tints").children) button.setAttribute("aria-pressed", String(button.dataset.color === to));
+  $("#aim-undo").disabled = !to && color === was.color;
+  $("#aim-any").value = shown || "#888888";
+  paint();
 };
 /** Moves the ring there and takes the colour of what's in it. */
 const aimAt = ({ x, y }) => {
-  const { width, height } = $("#aim-image").getBoundingClientRect();
   const within = (value) => Math.min(1, Math.max(0, value));
   aiming.at = { x: within(x), y: within(y) };
-  aiming.color = colourAt(aiming.picture, aiming.at, { x: ring.clientWidth / 2 / width, y: ring.clientHeight / 2 / height });
+  aiming.from = aiming.color = colourAt(aiming.picture, aiming.at, reachOfRing());
+  drawAim();
+};
+const tintTo = (color) => {
+  aiming.from ||= colourAt(aiming.picture, aiming.at, reachOfRing());
+  aiming.to = color;
   drawAim();
 };
 
@@ -1235,27 +1281,34 @@ function stopAim() {
   if (!aiming) return;
   aiming = null;
   isAiming = null;
+  tinted.hidden = true;
+  tinted.width = tinted.height = 0;
   $("#aim-image").removeAttribute("src");
   $("#item-form").classList.remove("is-aiming");
 }
 const startAim = async () => {
   const current = editing;
-  const source = shownPicture();
+  const { tint } = current;
+  // One that was changed already starts from how it was, so changing it again loses nothing.
+  const source = tint ? pictureOf({ ...tint.plain, image: current.image }) : shownPicture();
+  const shown = shownPicture();
   try {
-    const picture = await openPicture(source);
+    const [picture, large] = await Promise.all([openPicture(source), openPicture(source, PREVIEW_SIDE)]);
     $("#aim-image").src = source;
     await $("#aim-image").decode();
-    if (editing !== current || aiming || cropping || shownPicture() !== source) return;
-    aiming = { picture, auto: middleColour(picture), at: null, color: current.color };
+    if (editing !== current || aiming || cropping || shownPicture() !== shown) return;
+    const color = tint ? tint.plain.color : current.color;
+    aiming = { source, picture, large, at: tint?.at, from: tint?.from || null, color, to: tint?.to || null, was: { color } };
     showMessage("");
     openFold();
     const { naturalWidth, naturalHeight } = $("#aim-image");
     $("#aim .crop-stage").style.setProperty("--ratio", naturalWidth / naturalHeight);
     $("#item-form").classList.add("is-aiming");
-    // The colour stays as it was until the ring is moved.
-    const { width, height } = $("#aim-image").getBoundingClientRect();
-    aiming.at = clothesAt(picture, { x: ring.clientWidth / 2 / width, y: ring.clientHeight / 2 / height });
+    aiming.was.at = clothesAt(picture, reachOfRing());
+    aiming.at ||= aiming.was.at;
     drawAim();
+    const on = $("#tints [aria-pressed='true']");
+    $("#tints").scrollLeft = on ? on.offsetLeft - ($("#tints").clientWidth - on.offsetWidth) / 2 : 0;
     ring.focus({ preventScroll: true });
     $("#item-form").scrollTop = 0;
   } catch {
@@ -1264,10 +1317,40 @@ const startAim = async () => {
     showMessage("That picture could not be opened. Try again.");
   }
 };
-const finishAim = () => {
-  if (!aiming) return;
-  editing.color = aiming.color;
+
+/** Puts what was picked on the piece: its colour, and its picture in the new one. */
+const finishAim = async () => {
+  if (!aiming || $("#aim-done").disabled) return;
+  const current = editing;
+  const { source, at, from, color, to } = aiming;
+  const { tint } = current;
+  const isSame = to === (tint?.to || null) && (!to || from === tint.from);
+  if (!isSame) {
+    const plain = tint?.plain || { picture: current.picture, preview: current.preview, original: current.original, crop: current.crop, color: current.color };
+    if (to) {
+      $("#aim-done").disabled = true;
+      let picture;
+      try {
+        const full = await openPicture(source, Math.max($("#aim-image").naturalWidth, $("#aim-image").naturalHeight));
+        const canvas = h("canvas", { width: full.width, height: full.height });
+        canvas.getContext("2d").putImageData(new ImageData(recolour(full, full.data, from, to), full.width, full.height), 0, 0);
+        picture = await encode(canvas);
+      } finally {
+        $("#aim-done").disabled = false;
+      }
+      if (editing !== current || !aiming) return; // closed or cancelled meanwhile
+      if (tint) forget(current.preview);
+      // Cropping it from here on cuts this one.
+      Object.assign(current, { picture, preview: URL.createObjectURL(picture), original: picture, crop: WHOLE, tint: { at, from, to, plain } });
+    } else {
+      forget(current.preview);
+      Object.assign(current, plain, { tint: null });
+    }
+  }
+  if (!to || !isSame) current.color = to || color;
+  if (current.tint) current.tint.plain.color = color;
   stopAim();
+  drawPicture();
   drawChoices();
 };
 
@@ -1292,11 +1375,23 @@ ring.addEventListener("keydown", (event) => {
   event.preventDefault();
   aimAt({ x: aiming.at.x + arrow[0] * 0.02, y: aiming.at.y + arrow[1] * 0.02 });
 });
+
+$("#tints").append(...COLOURS.map(([name, color]) => {
+  const button = h("button", { type: "button", title: capital(name), ariaLabel: capital(name), onclick: () => tintTo(color) });
+  button.dataset.color = color;
+  button.style.setProperty("--tint", color);
+  return button;
+}));
+$("#aim-any").addEventListener("input", (event) => { if (aiming) tintTo(event.target.value); });
+$("#aim-undo").addEventListener("click", () => {
+  Object.assign(aiming, { to: null, from: null, color: aiming.was.color, at: aiming.was.at });
+  drawAim();
+  ring.focus({ preventScroll: true });
+});
+const UNCOLOURED = "That colour could not be used. Try again.";
 $("#aim-start").addEventListener("click", startAim);
-$("#aim-auto").addEventListener("click", () => { aiming.color = aiming.auto; drawAim(); ring.focus({ preventScroll: true }); });
-$("#aim-any").addEventListener("input", (event) => { if (aiming) { aiming.color = event.target.value; drawAim(); } });
 $("#aim-cancel").addEventListener("click", () => { stopAim(); $("#aim-start").focus(); });
-$("#aim-done").addEventListener("click", () => { finishAim(); $("#aim-start").focus(); });
+$("#aim-done").addEventListener("click", () => finishAim().then(() => $("#aim-start").focus()).catch(() => showMessage(UNCOLOURED)));
 
 // ⌘V works anywhere on the page, whether or not the Add window is open.
 document.addEventListener("paste", (event) => {
@@ -1349,7 +1444,7 @@ $("#item-form").addEventListener("submit", async (event) => {
   button.disabled = true;
   button.classList.add("is-busy");
   try {
-    finishAim();
+    await finishAim().catch(() => { throw new Error(UNCOLOURED); });
     if (cropping) await finishCrop().catch(() => { throw new Error(UNCROPPED); });
     if (current.picture) {
       current.image = (await request("closet/images", { method: "POST", body: current.picture })).image;
