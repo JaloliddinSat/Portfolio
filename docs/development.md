@@ -157,7 +157,8 @@ admin sign-in. Each is a name and a pasted picture.
   is saved as text, and shows its logo if it's on the list. To add a logo, put a
   one-colour SVG, cropped tight, in `assets/brands/` and list it with its width
   divided by its height.
-- `closet/theme.mjs` is the main page's theme switch and blinking favicon.
+- `closet/theme.mjs` is the main page's theme switch. It also changes the tab icon, the
+  same hanger as `closet/icon.svg`, between `favicon.svg` and `favicon-light.svg`.
 - It can be added to a phone's home screen as its own app: `closet/app.webmanifest`
   names it and keeps it to `/closet/`, so it needs no address of its own. The icon is
   `closet/icon.svg`; after changing it, run `sips -s format png -z 180 180

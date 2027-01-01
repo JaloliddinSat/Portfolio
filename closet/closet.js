@@ -1,8 +1,8 @@
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=11";
-import { averageColour, colourName } from "./colour.mjs?v=11";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=11";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=11";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=11";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=12";
+import { averageColour, colourName } from "./colour.mjs?v=12";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=12";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=12";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=12";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");

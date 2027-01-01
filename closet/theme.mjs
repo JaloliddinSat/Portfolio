@@ -1,5 +1,5 @@
-// The site's theme switch and blinking >_ favicon, matching the main page
-// (index.html and initThemeToggle in script.js). The choice is shared through
+// The site's theme switch, as on the main page (initThemeToggle in script.js), and
+// the closet's own tab icon in each theme. The choice is shared through
 // localStorage "site-theme".
 const root = document.documentElement;
 const toggle = document.querySelector("#theme-toggle");
@@ -8,28 +8,10 @@ const chrome = document.querySelector("#theme-color"); // the browser's own bars
 const stillness = matchMedia("(prefers-reduced-motion: reduce)");
 const FADE_MS = 320; // keep in sync with html.theme-fading in closet.css
 
-const icons = {
-  dark: ["/assets/favicon.svg?v=2", "/assets/favicon-off.svg?v=2"],
-  light: ["/assets/favicon-light.svg?v=2", "/assets/favicon-light-off.svg?v=2"],
-};
-let lit = true;
-let blink = null;
+const icons = { dark: "/closet/favicon.svg?v=1", light: "/closet/favicon-light.svg?v=1" };
 let fade = null;
 
 const isLight = () => root.dataset.theme === "light";
-
-const paint = () => {
-  const href = icons[isLight() ? "light" : "dark"][lit ? 0 : 1];
-  if (link.getAttribute("href") !== href) link.href = href;
-};
-
-// Hidden tabs and reduced motion keep the still icon.
-const sync = () => {
-  clearInterval(blink);
-  lit = true;
-  if (!document.hidden && !stillness.matches) blink = setInterval(() => { lit = !lit; paint(); }, 530);
-  paint();
-};
 
 const label = () => {
   const next = isLight() ? "dark" : "light";
@@ -47,12 +29,9 @@ toggle.addEventListener("click", () => {
   root.dataset.theme = next;
   try { localStorage.setItem("site-theme", next); } catch { /* the choice lasts until the page closes */ }
   chrome.content = getComputedStyle(root).getPropertyValue("--bg").trim();
+  link.href = icons[next];
   label();
-  paint();
 });
 
-for (const src of [icons.dark[1], ...icons.light]) new Image().src = src;
-document.addEventListener("visibilitychange", sync);
-stillness.addEventListener?.("change", sync);
+new Image().src = icons[isLight() ? "dark" : "light"]; // ready for the switch
 label();
-sync();
