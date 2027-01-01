@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 
-const load = (path) => import(`${pathToFileURL(`${process.cwd()}/closet/${path}`)}?v=15`);
+const load = (path) => import(`${pathToFileURL(`${process.cwd()}/closet/${path}`)}?v=16`);
 const { colourCalled, colourName, hueHex, read } = await load('colour.mjs');
 const { KINDS, kindOf } = await load('kinds.mjs');
 const { GREAT, LOUD, SEASONS, SLOTS, STYLES, explain, gaps, keyOf, loudness, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, topsWith, wearable } = await load('outfits.mjs');
-const { WHEEL, bestSwap, optionsFor, outfitsWith, placeOnWheel, worthAdding } = await load('advice.mjs');
+const { WHEEL, bestColours, bestSwap, optionsFor, outfitsWith, placeOnWheel, typesToCompare, worthAdding } = await load('advice.mjs');
 
 let made = 0;
 const piece = (kind, colour, styles = [], seasons = null) => ({ id: `p${made += 1}`, name: `My ${colour} ${kind}`, kind, color: colourCalled(colour), styles, seasons });
@@ -166,5 +166,44 @@ const halfSuit = [piece('blazer', 'dark grey', dressy), piece('shirt', 'white', 
 assert.deepEqual(finish(worthAdding(halfSuit, [], { season: 'spring', style: 'formal' })).find(({ idea }) => idea.kind === 'pants')?.idea.color, colourCalled('dark grey'));
 // Too little to make an outfit with, so nothing to count
 assert.deepEqual(finish(worthAdding([piece('hat', 'black')], [], { season: 'winter' })), []);
+
+// The colours of one type, by how many different great outfits each makes over the year
+for (const style of [null, ...STYLES.map(({ id }) => id)]) for (const kind of typesToCompare(style)) {
+  const rows = finish(bestColours(closet, [], kind, style));
+  assert.ok(rows.length > 1, `${kind} has colours to choose between`);
+  assert.equal(new Set(rows.map(({ color }) => color)).size, rows.length);
+  rows.forEach((row, index) => {
+    assert.ok(!index || rows[index - 1].count >= row.count, 'the most first');
+    const added = { id: 'idea', kind, color: row.color, styles: style ? [style] : [], seasons: null };
+    const each = SEASONS.map(({ id: season }) => outfitsWith(closet, added, { season, style }).count);
+    assert.ok(row.count <= each.reduce((sum, count) => sum + count, 0) && row.count >= Math.max(...each), 'an outfit for two seasons counts once');
+    assert.equal(Boolean(row.best), row.count > 0);
+    if (row.best) assert.deepEqual([row.best[kindOf(kind).slot].id, row.best[kindOf(kind).slot].color], ['idea', row.color]);
+  });
+}
+assert.equal(typesToCompare()[0], 'pants');
+assert.deepEqual(typesToCompare('formal'), ['pants', 'shirt', 'blazer', 'coat', 'dressshoes']);
+// With only dark clothes, dark pants make nothing great and light ones do
+{
+  const dark = [piece('hoodie', 'black'), piece('sweater', 'dark grey'), piece('tshirt', 'black'), piece('sneakers', 'black')];
+  const rows = finish(bestColours(dark, [], 'pants'));
+  const count = (colour) => rows.find(({ name }) => name === colour).count;
+  assert.ok(count('beige') > 0 && count('grey') > 0);
+  assert.equal(count('black') + count('navy') + count('brown'), 0);
+}
+// It says what's owned or wanted already in about that colour
+{
+  const wanted = piece('pants', 'olive');
+  const rows = finish(bestColours([...closet, piece('jeans', 'black')], [wanted], 'pants'));
+  const row = (colour) => rows.find(({ name }) => name === colour);
+  assert.equal(row('beige').like.kind, 'pants');
+  assert.equal(row('black').like.kind, 'jeans');
+  assert.equal(row('olive').want, wanted);
+  assert.equal(row('grey').like || row('grey').want, null);
+}
+// The other half of a suit is offered in the same cloth here too
+assert.equal(finish(bestColours(halfSuit, [], 'pants', 'formal'))[0].color, colourCalled('dark grey'));
+// Nothing to match with
+assert.ok(finish(bestColours([piece('hat', 'black')], [], 'pants')).every(({ count, best }) => count === 0 && best === null));
 
 console.log('closet advice tests passed');

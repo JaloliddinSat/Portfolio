@@ -1,9 +1,9 @@
-import { RED, bestSwap, optionsFor, placeOnWheel, worthAdding } from "./advice.mjs?v=15";
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=15";
-import { averageColour, colourName, hueHex } from "./colour.mjs?v=15";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=15";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=15";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=15";
+import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=16";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=16";
+import { averageColour, colourName, hueHex, read } from "./colour.mjs?v=16";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=16";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=16";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=16";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -32,7 +32,8 @@ const h = (tag, props = {}, ...children) => {
   return node;
 };
 const imageUrl = (image) => `/api/admin/closet/images/${image}`;
-const inWords = (words) => new Intl.ListFormat("en").format(words);
+const inWords = (words, type = "conjunction") => new Intl.ListFormat("en", { type }).format(words);
+const capital = (words) => words[0].toUpperCase() + words.slice(1);
 
 /* ---------- motion ---------- */
 
@@ -373,6 +374,7 @@ const render = () => {
   $("#groups").hidden = onOutfits;
   $("#outfits").hidden = !onOutfits;
   $("#seasons").hidden = !onOutfits || !closet.items.length;
+  $("#find-colour").hidden = tab !== "wants" || !closet.items.length;
   if (onOutfits) { renderOutfit(); return; }
   drawMainAction();
   const shown = closet[tab].filter((entry) => hasStyle(entry, style));
@@ -691,21 +693,89 @@ const drawWorth = (found) => {
       ...(want ? tip(photo(want), want.name, `${more}, on your Missing list`) : tip(colourTile(idea.color), idea.name, more))));
   }));
 };
-/** Works out what's worth adding a little at a time, once the outfit is there, so nothing waits for it. */
+/** Does long work a little at a time, so that nothing waits for it, for as long as it's still wanted. */
+const bitByBit = (work, isWanted, done) => {
+  const step = () => {
+    if (!isWanted()) return;
+    const until = performance.now() + 8;
+    let turn;
+    do turn = work.next(); while (!turn.done && performance.now() < until);
+    if (turn.done) done(turn.value); else setTimeout(step);
+  };
+  step();
+};
+/** Works out what's worth adding once the outfit is there. */
 const findWorth = () => {
   const of = JSON.stringify([closet.items, closet.wants, season, style]);
   if (worth === of) return;
   worth = of;
   const work = worthAdding(closet.items, closet.wants, { season, style });
-  const step = () => {
-    if (worth !== of) return;
-    const until = performance.now() + 8;
-    let turn;
-    do turn = work.next(); while (!turn.done && performance.now() < until);
-    if (turn.done) drawWorth(turn.value); else setTimeout(step);
-  };
-  setTimeout(step, MOVE.duration);
+  setTimeout(() => bitByBit(work, () => worth === of, drawWorth), MOVE.duration);
 };
+
+/* ---------- the best colour for something to buy ---------- */
+
+const colours = $("#colours");
+let comparing = "pants"; // the type whose colours are compared
+let compared = null; // the work that the list is waiting for
+
+/** The type's icon on its colour, with the icon light or dark so that it shows. */
+const colourOf = (kind, color) => {
+  const tile = colourTile(color);
+  tile.innerHTML = kindIcon(kind);
+  tile.style.color = read(color).l > 55 ? "#161616" : "#ffffff";
+  return tile;
+};
+const colourRow = ({ kind, color, name, count, best, like, want }) => {
+  const piece = `${name} ${kindOf(kind).label.toLowerCase()}`;
+  const outfits = `${count} great ${count === 1 ? "outfit" : "outfits"}`;
+  const note = want ? "On your Missing list" : like ? `Close to your ${like.name}` : "";
+  // What shows of the best outfit. A shirt under a sweater doesn't.
+  const beside = [...(kindOf(kind).slot === "mid" ? [] : [best.mid || best.top]), best.bottom, best.shoes].filter((item) => item && item.id !== "idea");
+  return h("li", {}, h("button", {
+    type: "button", className: "tip", ariaLabel: [capital(piece), outfits, note, beside.length ? `best with ${inWords(beside.map((item) => item.name))}` : ""].filter(Boolean).join(", "),
+    onclick: () => (want ? openEntry(want) : openEntry(null, { idea: { name: capital(piece), kind, color } })),
+  }, colourOf(kind, color), h("span", { className: "tip-text" }, ...[capital(name), outfits, note].filter(Boolean).map((text) => h("span", { textContent: text }))),
+  h("span", { className: "beside" }, ...beside.map((item) => photo(item)))));
+};
+const drawColours = (found) => {
+  const good = found.filter(({ count }) => count);
+  const none = found.filter(({ count }) => !count).map(({ name }) => name);
+  setText($("#colours-about"), good.length ? "How many great outfits each makes with your clothes, over the whole year. Tap one to save it to Missing."
+    : "Your clothes don’t make a great outfit with any of these yet. Add a few more first.");
+  $("#colours-list").replaceChildren(...good.map(colourRow));
+  setText($("#colours-none"), good.length && none.length ? `No great outfits with ${inWords(none, "disjunction")}.` : "");
+  $("#colours-found").scrollTop = 0;
+  animate($("#colours-found"), { opacity: 0 });
+};
+const compareColours = (kind) => {
+  comparing = kind;
+  pick($("#colour-kinds"), ({ dataset }) => dataset.kind === kind);
+  const work = bestColours(closet.items, closet.wants, kind, style);
+  compared = work;
+  bitByBit(work, () => compared === work && colours.open, drawColours);
+};
+const openColours = () => {
+  const kinds = typesToCompare(style);
+  $("#colour-kinds").replaceChildren(...kinds.map((id) => {
+    const button = h("button", { type: "button", onclick: () => {
+      if (comparing === id) return;
+      compareColours(id);
+      const { offsetLeft, offsetWidth, parentElement: row } = button;
+      row.scrollTo({ left: offsetLeft - (row.clientWidth - offsetWidth) / 2, behavior: stillness.matches ? "instant" : "smooth" });
+    } }, steady(kindOf(id).label));
+    button.dataset.kind = id;
+    return button;
+  }));
+  setText($("#colours-for"), style ? `for ${styleOf(style).label}` : "");
+  $("#colours-list").replaceChildren();
+  showSheet(colours);
+  $("#colour-kinds").scrollLeft = 0;
+  compareColours(kinds.includes(comparing) ? comparing : kinds[0]);
+};
+setUpSheet(colours, { leave: () => colours.close() });
+$("#colours-close").addEventListener("click", () => colours.close());
+$("#find-colour").addEventListener("click", openColours);
 
 $("#seasons").append(...SEASONS.map(({ id, label }) => {
   const button = h("button", { type: "button", onclick: () => { if (season === id) return; season = id; setTaking(false); startOver(); render(); } }, steady(label));
@@ -892,7 +962,7 @@ const drawChoices = () => {
   const named = editing.color ? colourName(editing.color) : "colour";
   $("#item-colour").value = editing.color || "#888888";
   $("#colour-swatch").style.background = editing.color || "none";
-  $("#colour-name").textContent = named[0].toUpperCase() + named.slice(1);
+  $("#colour-name").textContent = capital(named);
 };
 
 $("#item-kinds").append(...KINDS.map((kind) => {
@@ -974,6 +1044,7 @@ const leaveSheet = () => {
 const openEntry = (entry = null, { tagging = false, idea = null } = {}) => {
   stopCrop();
   picker.close();
+  colours.close();
   if (editing?.preview) URL.revokeObjectURL(editing.preview);
   if (!entry && !idea && tab === "outfits") openTab("items");
   editing = { entry, key: idea || tab === "wants" ? "wants" : "items", image: entry?.image || null, picture: null, preview: "", original: null, crop: WHOLE, kind: (entry || idea)?.kind || null, color: (entry || idea)?.color || null, styles: entry ? [...(entry.styles || [])] : style ? [style] : [], seasons: entry?.seasons ?? null, tagging };

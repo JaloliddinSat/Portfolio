@@ -335,6 +335,11 @@ picking one from the list moves it up.
   common colours of each type (`SHOPS`, my own judgement): at most three of each, every
   idea another part of an outfit and, where it can, another colour. It works in steps of
   8 ms after the outfit is drawn. Pressing an idea opens the Add sheet for Missing.
+- "Find the best colour" on Missing compares the colours of one type (`bestColours`), for
+  choosing, say, a pair of pants. It counts the different great outfits each colour makes
+  over every season the type is worn in, in the picked style, and shows the best of them.
+  It says when something owned or on the Missing list is already about that colour.
+  `MORE_COLOURS` adds to `SHOPS` here.
 
 It only knows colour, type, style and season, not fit, fabric or patterns.
 

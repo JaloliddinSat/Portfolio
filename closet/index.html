@@ -25,9 +25,9 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/closet/closet.css?v=15" />
-    <script type="module" src="/closet/theme.mjs?v=15"></script>
-    <script type="module" src="/closet/closet.js?v=15"></script>
+    <link rel="stylesheet" href="/closet/closet.css?v=16" />
+    <script type="module" src="/closet/theme.mjs?v=16"></script>
+    <script type="module" src="/closet/closet.js?v=16"></script>
   </head>
   <body>
     <main class="auth-shell" id="auth-shell">
@@ -75,6 +75,10 @@
       </header>
 
       <main id="main">
+        <button class="tip" type="button" id="find-colour" hidden>
+          <span class="colour" aria-hidden="true"></span>
+          <span class="tip-text"><span>Find the best colour</span><span>For pants or anything else you want to buy</span></span>
+        </button>
         <p class="empty" id="empty" hidden></p>
         <div id="groups"></div>
         <section id="outfits" aria-label="Outfits" hidden>
@@ -128,6 +132,19 @@
         <button class="close-button" type="button" id="picker-close" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button>
       </header>
       <ul id="options"></ul>
+    </dialog>
+
+    <dialog class="sheet" id="colours" aria-labelledby="colours-heading">
+      <header>
+        <h2 id="colours-heading">Best colour <span id="colours-for"></span></h2>
+        <button class="close-button" type="button" id="colours-close" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button>
+      </header>
+      <div class="choices" id="colour-kinds" role="group" aria-label="Type"></div>
+      <div id="colours-found">
+        <p id="colours-about"></p>
+        <ul id="colours-list"></ul>
+        <p id="colours-none"></p>
+      </div>
     </dialog>
 
     <dialog class="sheet" id="item-dialog" aria-labelledby="item-heading">

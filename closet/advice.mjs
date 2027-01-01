@@ -3,9 +3,9 @@
 // open up the most outfits.
 // It all comes from the same score as the outfits themselves.
 
-import { colourCalled, colourName, read } from "./colour.mjs?v=15";
-import { kindOf } from "./kinds.mjs?v=15";
-import { GREAT, LOUD, SLOTS, gaps, hasStyle, isAlike, loudness, overshadows, prepare, scoreOutfit, seasonsOf, slotOf, startsOf, topsWith, wearable } from "./outfits.mjs?v=15";
+import { colourCalled, colourName, read } from "./colour.mjs?v=16";
+import { kindOf } from "./kinds.mjs?v=16";
+import { GREAT, LOUD, SEASONS, SLOTS, gaps, hasStyle, isAlike, keyOf, loudness, overshadows, prepare, scoreOutfit, seasonsOf, slotOf, startsOf, topsWith, wearable } from "./outfits.mjs?v=16";
 
 /* ---------- the colour wheel ---------- */
 
@@ -109,6 +109,8 @@ const SHOPS = {
   sneakers: ["white", "black", "grey", "cream", "beige", "brown"],
   dressshoes: ["black", "dark brown", "brown", "tan"],
 };
+// More of them, for when someone is choosing between the colours of one type.
+const MORE_COLOURS = { pants: ["tan"], jeans: ["navy", "black", "dark grey", "grey", "cream"] };
 /** The types to suggest for each part of an outfit. */
 const typesFor = (season, style) => {
   const isSummer = season === "summer";
@@ -123,9 +125,11 @@ const typesFor = (season, style) => {
   };
 };
 
-/** How many great outfits a new piece would be seen in, and how good those are together. */
-export const outfitsWith = (items, piece, { season, style = null }) => {
-  const result = { count: 0, total: 0 };
+/**
+ * How many great outfits a new piece would be seen in, and how good those are together.
+ * Adds to `result`, so that going through the seasons counts an outfit once if it has a `seen`.
+ */
+export const outfitsWith = (items, piece, { season, style = null }, result = { count: 0, total: 0 }) => {
   const slot = slotOf(piece);
   const all = [...items, piece];
   if (!slot || gaps(all, season, style).must.length || !wearable(all, season, style)[slot].includes(piece)) return result;
@@ -136,7 +140,15 @@ export const outfitsWith = (items, piece, { season, style = null }) => {
     const add = (unfinished, index) => {
       if (index < rest.length) { for (const item of ready.choices[rest[index]]) add({ ...unfinished, [rest[index]]: item }, index + 1); return; }
       const score = hidden.length ? Math.max(...hidden.map((top) => scoreOutfit({ ...unfinished, top }, style))) : scoreOutfit(unfinished, style);
-      if (score >= GREAT) { result.count += 1; result.total += score; }
+      if (score < GREAT) return;
+      if (result.seen) {
+        const key = keyOf(unfinished);
+        if (result.seen.has(key)) return;
+        result.seen.add(key);
+        if (score > (result.best?.score || 0)) result.best = { pieces: unfinished, score };
+      }
+      result.count += 1;
+      result.total += score;
     };
     add(pieces, 0);
   }
@@ -188,4 +200,47 @@ export function* worthAdding(items, wants, { season, style = null }) {
     ideas.push(tried.find(({ idea }) => !ideas.some((other) => isAlike(other.idea.color, idea.color))) || tried[0]);
   }
   return [...useful(rated).slice(0, IDEAS), ...ideas].sort(mostFirst);
+}
+
+/* ---------- the best colour for one type ---------- */
+
+/** The types whose colours can be compared in a style, bottoms first. */
+export const typesToCompare = (style = null) => {
+  const types = new Set(["bottom", "top", "mid", "outer", "shoes"].flatMap((slot) => ["fall", "winter", "summer"].flatMap((season) => typesFor(season, style)[slot])));
+  return [...types];
+};
+
+/**
+ * Every colour a type is easy to find in, by how many different great outfits it would make
+ * with what's owned over the whole year: { kind, color, name, count, best, like, want }, the
+ * most first. `best` is the best of those outfits, `like` a piece owned for the same place in
+ * about that colour, and `want` one on the Missing list. A generator, like `worthAdding`.
+ */
+export function* bestColours(items, wants, kind, style = null) {
+  const { slot } = kindOf(kind);
+  const isLike = (color) => (item) => item.color && isAlike(item.color, color) && hasStyle(item, style);
+  // A suit needs the very same cloth as its other half.
+  const halves = style !== "formal" ? [] : items.filter((item) => item.color && hasStyle(item, style) && item.kind === { pants: "blazer", blazer: "pants" }[kind]);
+  const colours = [];
+  for (const color of [...halves.map((item) => item.color), ...[...SHOPS[kind], ...(MORE_COLOURS[kind] || [])].map(colourCalled)]) {
+    if (!colours.some((other) => isAlike(other, color))) colours.push(color);
+  }
+  const rated = [];
+  for (const color of colours) {
+    const piece = { id: "idea", kind, color, styles: style ? [style] : [], seasons: null };
+    const result = { count: 0, total: 0, seen: new Set(), best: null };
+    for (const { id: season } of SEASONS) {
+      if (!seasonsOf(piece).includes(season)) continue;
+      outfitsWith(items, piece, { season, style }, result);
+      yield;
+    }
+    // Shorts don't stand in for anything longer, nor the other way round.
+    const alike = items.filter((item) => slotOf(item) === slot && (item.kind === kind || ![item.kind, kind].includes("shorts"))).filter(isLike(color));
+    rated.push({
+      kind, color, name: colourName(color), count: result.count, total: result.total, best: result.best?.pieces || null,
+      like: alike.find((item) => item.kind === kind) || alike[0] || null,
+      want: wants.filter((item) => item.kind === kind).find(isLike(color)) || null,
+    });
+  }
+  return rated.sort(mostFirst);
 }
