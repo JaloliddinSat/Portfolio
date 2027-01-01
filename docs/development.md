@@ -142,12 +142,12 @@ admin sign-in. Each is a name and a pasted picture.
   into sections: Tops, Jackets, Bottoms, Shoes and Extras.
 - Each piece can suit any of three styles, picked by hand and saved as `styles`:
   Casual, Business casual and Business formal (`STYLES` in `closet/outfits.mjs`).
-  The row under the tabs narrows all three tabs to one. Pieces without a style only
+  The row at the top narrows all three tabs to one. Pieces without a style only
   show under Any, and "Pick styles" goes through them one by one.
 - Each piece can have the seasons it's worn in, saved as `seasons`. Until someone
   picks, it is `null` and the page goes by the type. An empty list keeps it out of
-  outfits. "Not for winter" under a piece in an outfit takes out that one season.
-- "Crop" under a picture opens the crop box (`closet/crop.mjs`). A picture pasted just
+  outfits. "Not for winter" under an outfit takes one piece out of that season.
+- "Crop" on a picture opens the crop box (`closet/crop.mjs`). A picture pasted just
   now is cut from the full-size original; a saved one from its saved copy, since the
   original isn't kept. The colour is worked out again unless it was changed by hand.
 - `closet/colour.mjs` finds a piece's colour: the average, in CIELAB, of the
@@ -169,11 +169,68 @@ their owners' trademarks and only label the clothes here.
 
 ### How it looks
 
-The clothes are the design. Pictures sit on the page without frames: they are
-multiplied onto a tile the colour of the page, and `evenOut` in `closet.js` first
-lifts a shop's plain pale grey background to white, so it disappears. The dark
-theme keeps a light tile, since dark clothes would vanish without it. Choices are
-plain words, underlined when picked, and each screen has one solid button.
+The clothes are the design. Pictures are multiplied onto a tile, and `evenOut` in
+`closet.js` first lifts a shop's plain pale grey background to white, so it
+disappears. The dark theme keeps a light tile, since dark clothes would vanish
+without it. Everything else is neutral, and each screen has one solid button.
+
+It's made for a phone first:
+
+- The sections and the main button float at the bottom, where a thumb is. The main
+  button is Add, or Shuffle on Outfits. What's rarely used is at the top or the end.
+- Long lists in the add and edit sheet (type, brand) stay folded until they're needed.
+  The colour, Crop and Replace sit on the picture they belong to.
+- A piece in an outfit has one pin: press it to keep it. One "Not for winter" button
+  serves all of them, and turns the pins into minuses until one is pressed.
+- One choice out of a few slides a filled shape to it. Any number of choices each
+  fill in by themselves. Those two never look alike.
+- From 1080 px wide, the ranked list stands beside the outfit it changes.
+
+The rules behind that:
+
+- [Hoober on holding phones](https://www.uxmatters.com/mt/archives/2017/03/design-for-fingers-touch-and-people-part-1.php):
+  about three in four touches are a thumb, people switch grips, and the corners are
+  the least accurate. So content is in the middle and secondary controls at the edges.
+- Apple's guidelines: [tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars)
+  are for moving between sections, not for actions, so the main button stands beside
+  the bar. [Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons)
+  need 44 points to press and a pressed look. [Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets)
+  can be swiped away.
+- Nielsen Norman Group: [sheets](https://www.nngroup.com/articles/bottom-sheet/) also
+  need a visible close button and must close with Back.
+  [Minimalism](https://www.nngroup.com/articles/aesthetic-minimalist-design/) means
+  leaving out what doesn't help, not hiding what does.
+
+### How it moves
+
+Motion only shows what a press did. The timings are variables at the top of
+`closet.css`; `MOVE` and `ARRIVE` in `closet.js` repeat two of them.
+
+| What | Time | Curve |
+| --- | --- | --- |
+| A press: the button shrinks a little | 80 ms in, 240 ms back | arrive |
+| Colour changes | 160 ms | ease-out |
+| Something sliding to a new place | 260 ms | `0.2, 0, 0, 1` |
+| The sheet opening, then closing | 300 ms, 200 ms | `0.05, 0.7, 0.1, 1`, then `0.3, 0, 0.8, 0.15` |
+| An outfit from the list growing into the board | 340 ms | `0.2, 0, 0, 1` |
+
+- [Nielsen Norman Group](https://www.nngroup.com/articles/animation-duration/): about
+  100 ms for small feedback, 200 to 300 ms for large changes, longer arriving than
+  leaving, and subtler the more often it's seen.
+- [Material](https://github.com/material-components/material-components-android/blob/master/docs/theming/Motion.md):
+  the three curves, for moving, arriving and leaving.
+- [Emil Kowalski](https://emilkowal.ski/ui/7-practical-animation-tips): scale a pressed
+  button to about 0.97, and never grow anything from nothing. Here it's 0.96 for
+  buttons and 0.98 for tiles, which move further for the same scale.
+- [Apple](https://developer.apple.com/design/human-interface-guidelines/motion): never
+  make someone wait for an animation. Shuffle can be pressed as fast as you like: each
+  tile keeps its old picture until the new one has loaded and faded in over it.
+- With [reduced motion](https://www.w3.org/WAI/WCAG21/Understanding/animation-from-interactions.html)
+  on, nothing travels, turns or grows. Colours and fades stay.
+
+Elements stay in the page while what's in them changes (`fill`, `tileOf`, `cardOf`),
+because a replaced element can't animate from where it was. Closing the sheet with
+changes offers "Keep editing" instead of asking first.
 
 ### How outfits are picked
 

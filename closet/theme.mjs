@@ -4,6 +4,7 @@
 const root = document.documentElement;
 const toggle = document.querySelector("#theme-toggle");
 const link = document.querySelector("#favicon");
+const chrome = document.querySelector("#theme-color"); // the browser's own bars on a phone
 const stillness = matchMedia("(prefers-reduced-motion: reduce)");
 const FADE_MS = 320; // keep in sync with html.theme-fading in closet.css
 
@@ -45,6 +46,7 @@ toggle.addEventListener("click", () => {
   }
   root.dataset.theme = next;
   try { localStorage.setItem("site-theme", next); } catch { /* the choice lasts until the page closes */ }
+  chrome.content = getComputedStyle(root).getPropertyValue("--bg").trim();
   label();
   paint();
 });

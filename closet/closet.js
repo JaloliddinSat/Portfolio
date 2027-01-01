@@ -1,8 +1,8 @@
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=9";
-import { averageColour, colourName } from "./colour.mjs?v=9";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=9";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=9";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=9";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=10";
+import { averageColour, colourName } from "./colour.mjs?v=10";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=10";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=10";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=10";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -31,6 +31,54 @@ const h = (tag, props = {}, ...children) => {
   return node;
 };
 const imageUrl = (image) => `/api/admin/closet/images/${image}`;
+const inWords = (words) => new Intl.ListFormat("en").format(words);
+
+/* ---------- motion ---------- */
+
+// Most of it is in closet.css. Here is what needs measuring first. The same timings.
+const MOVE = { duration: 260, easing: "cubic-bezier(0.2, 0, 0, 1)" };
+const ARRIVE = { duration: 260, easing: "cubic-bezier(0.05, 0.7, 0.1, 1)" };
+const stillness = matchMedia("(prefers-reduced-motion: reduce)");
+
+/** Runs an animation, without its movement for people who asked for less. */
+const animate = (node, from, timing = ARRIVE) => node.animate(
+  stillness.matches ? [{ opacity: from.opacity ?? 1 }, { opacity: 1 }] : [from, { opacity: 1, transform: "none" }], timing);
+
+/** Puts nodes in a parent, leaving it alone if they're already there, so what is mid-change carries on. */
+const fill = (parent, nodes) => {
+  if (nodes.length !== parent.childNodes.length || nodes.some((node, index) => node !== parent.childNodes[index])) parent.replaceChildren(...nodes);
+};
+const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+
+/** Slides the filled shape of a row of choices under the one that is picked. */
+const slide = (group) => {
+  const on = group.querySelector("[aria-pressed='true']");
+  if (!on?.offsetWidth) return;
+  group.style.setProperty("--at", `${on.offsetLeft}px`);
+  group.style.setProperty("--wide", `${on.offsetWidth}px`);
+};
+// When a row appears, the shape is already where it belongs.
+const placed = new WeakSet();
+const resized = new ResizeObserver((entries) => {
+  for (const { target } of entries) {
+    if (!target.offsetWidth) { placed.delete(target); continue; }
+    target.classList.toggle("is-still", !placed.has(target));
+    slide(target);
+    target.offsetWidth; // takes effect before sliding is back on
+    target.classList.remove("is-still");
+    placed.add(target);
+  }
+});
+for (const group of document.querySelectorAll(".choices")) resized.observe(group);
+
+const pick = (group, isOn) => {
+  for (const button of group.querySelectorAll("button")) button.setAttribute("aria-pressed", String(isOn(button)));
+  slide(group);
+};
+/** A label that is as wide as when it's picked and bold, so nothing beside it shifts. */
+const steady = (label) => { const text = h("span", { textContent: label }); text.dataset.text = label; return text; };
+
+document.addEventListener("touchstart", () => {}, { passive: true }); // without one, iPhones don't show presses
 
 /* ---------- saving ---------- */
 
@@ -78,22 +126,23 @@ const save = () => {
 
 const changed = () => {
   dirty = true;
-  render();
+  glide(render);
   save();
 };
 
 /* ---------- toast ---------- */
 
 let toastTimer = null;
+const hideToast = () => $("#toast").classList.remove("is-on");
 const showToast = (text, action = "", run = null) => {
   const button = $("#toast-action");
   $("#toast-text").textContent = text;
   button.hidden = !run;
   button.textContent = action;
-  button.onclick = () => { $("#toast").hidden = true; run(); };
-  $("#toast").hidden = false;
+  button.onclick = () => { hideToast(); run(); };
+  $("#toast").classList.add("is-on");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $("#toast").hidden = true; }, 6000);
+  toastTimer = setTimeout(hideToast, 6000);
 };
 
 /* ---------- the list ---------- */
@@ -132,9 +181,16 @@ const evenOut = ({ target }) => {
   target.style.filter = isPlain && darkest < 254 ? `brightness(${(255 / darkest).toFixed(3)})` : "";
 };
 
-const photo = (entry) => (entry.image
-  ? h("span", { className: "photo" }, h("img", { onload: evenOut, alt: "", loading: "lazy", src: imageUrl(entry.image) }))
-  : h("span", { className: "photo is-blank", textContent: "No picture" }));
+const loaded = new Map(); // image → its filter, so one seen before is there at once
+/** A piece's picture, or its type's icon when there is none. New ones load, then fade in. */
+const photo = ({ image, kind }, isNow = false) => {
+  if (!image) return h("span", { className: "photo is-blank", innerHTML: kindIcon(kind) });
+  const picture = h("img", { alt: "", className: isNow || loaded.has(image) ? "is-in" : "", loading: isNow ? "eager" : "lazy" });
+  picture.style.filter = loaded.get(image) || "";
+  picture.onload = (event) => { evenOut(event); loaded.set(image, picture.style.filter); picture.classList.add("is-in"); };
+  picture.src = imageUrl(image);
+  return h("span", { className: "photo" }, picture);
+};
 
 const swatch = (color) => {
   const square = h("span", { className: "swatch" });
@@ -154,22 +210,41 @@ const brandMark = (brand, scale = 1) => {
   return mark;
 };
 
-// The name gets a full line, with colour, type and brand together under it.
-const cardText = ({ name, brand, kind, color }) => h("span", { className: "card-text" },
+// The name and its colour, then the brand.
+const cardText = ({ name, brand, color }) => h("span", { className: "card-text" },
   h("span", { className: "card-name", textContent: name }),
-  h("span", { className: "card-marks" },
-    color ? swatch(color) : null,
-    kindOf(kind) ? h("span", { className: "card-kind", title: kindOf(kind).label, innerHTML: kindIcon(kind) }) : null,
-    brand ? brandMark(brand) : null));
+  color ? swatch(color) : h("span"),
+  brand ? brandMark(brand) : null);
 // Tells apart pieces that share a name where there's no picture beside them.
 const fullName = ({ name, brand }) => (brand ? `${name} (${brand})` : name);
 
 const card = (entry) => h("li", {},
   h("button", { type: "button", className: "card", onclick: () => openEntry(entry) }, photo(entry), cardText(entry)),
-  tab === "wants" ? h("button", { type: "button", className: "quiet", textContent: "Got it", ariaLabel: `Got it: ${fullName(entry)}`, onclick: () => gotIt(entry) }) : null);
+  tab === "wants" ? h("button", { type: "button", className: "chip", textContent: "Got it", ariaLabel: `Got it: ${fullName(entry)}`, onclick: () => gotIt(entry) }) : null);
 
+const cards = new Map(); // id → { of, node }, so a picture that stays isn't loaded again
+const cardOf = (entry) => {
+  const of = tab + JSON.stringify(entry);
+  if (cards.get(entry.id)?.of !== of) cards.set(entry.id, { of, node: card(entry) });
+  return cards.get(entry.id).node;
+};
 const section = ({ label, entries }) => h("section", { className: "group" },
-  h("h2", { textContent: label }), h("ul", { className: "grid" }, ...entries.map(card)));
+  h("h2", {}, label, h("span", { textContent: entries.length })), h("ul", { className: "grid" }, ...entries.map(cardOf)));
+
+/** Makes a change to the list, then lets the cards that moved travel there and new ones arrive. */
+const glide = (change) => {
+  const all = () => [...document.querySelectorAll("#groups li")];
+  const before = new Map(all().map((node) => [node, node.getBoundingClientRect()]));
+  change();
+  if (!before.size || stillness.matches) return;
+  const isSeen = ({ top, bottom }) => bottom > 0 && top < innerHeight;
+  for (const node of all()) {
+    const [was, now] = [before.get(node), node.getBoundingClientRect()];
+    if (!was) { if (isSeen(now)) animate(node, { opacity: 0, transform: "scale(0.94)" }); continue; }
+    const [x, y] = [was.left - now.left, was.top - now.top];
+    if ((x || y) && (isSeen(was) || isSeen(now))) animate(node, { transform: `translate(${x}px, ${y}px)` }, MOVE);
+  }
+};
 
 /** What has no style yet on this tab, in the order it's listed. Outfits only needs the pieces it could wear. */
 const untagged = () => grouped(closet[tab === "wants" ? "wants" : "items"]).flatMap(({ entries }) => entries)
@@ -192,29 +267,53 @@ const untaggedNote = () => {
 
 const drawStyles = () => {
   $("#styles").hidden = !closet[tab === "wants" ? "wants" : "items"].length;
-  for (const button of $("#styles").children) button.setAttribute("aria-pressed", String(button.dataset.style === (style || "")));
+  pick($("#styles"), ({ dataset }) => dataset.style === (style || ""));
 };
 $("#styles").append(...[{ id: "", label: "Any" }, ...STYLES].map(({ id, label }) => {
-  const button = h("button", { type: "button", textContent: label, onclick: () => {
+  const button = h("button", { type: "button", onclick: () => {
+    if (style === (id || null)) return;
     style = id || null;
     startOver();
     render();
-    button.scrollIntoView({ block: "nearest", inline: "nearest" });
-  } });
+    if (tab !== "outfits") animate($("#groups"), { opacity: 0 });
+    const { offsetLeft, offsetWidth, parentElement: row } = button;
+    row.scrollTo({ left: offsetLeft - (row.clientWidth - offsetWidth) / 2, behavior: stillness.matches ? "instant" : "smooth" });
+  } }, steady(label));
   button.dataset.style = id;
   return button;
 }));
 
+/** The one main button: Add, or Shuffle while looking at an outfit. */
+const drawMainAction = (does = "add") => {
+  $("#main-action").dataset.does = does;
+  setText($("#main-action-label"), does === "add" ? "Add" : "Shuffle");
+};
+
+const TABS = ["items", "wants", "outfits"];
+const places = {}; // tab → how far down it was left
+const openTab = (next) => {
+  if (next === tab) { scrollTo({ top: 0, behavior: stillness.matches ? "instant" : "smooth" }); return; }
+  const side = Math.sign(TABS.indexOf(next) - TABS.indexOf(tab));
+  places[tab] = scrollY;
+  tab = next;
+  setTaking(false);
+  render();
+  scrollTo({ top: places[next] || 0, behavior: "instant" });
+  animate($("#main"), { opacity: 0, transform: `translateX(${side * 16}px)` });
+};
+
 const render = () => {
   const onOutfits = tab === "outfits";
   drawStyles();
-  for (const button of document.querySelectorAll("#tabs button")) button.setAttribute("aria-pressed", String(button.dataset.tab === tab));
+  pick($("#tabs"), ({ dataset }) => dataset.tab === tab);
   $("#groups").hidden = onOutfits;
   $("#outfits").hidden = !onOutfits;
-  if (onOutfits) { $("#empty").hidden = true; renderOutfit(); return; }
+  $("#seasons").hidden = !onOutfits || !closet.items.length;
+  if (onOutfits) { renderOutfit(); return; }
+  drawMainAction();
   const shown = closet[tab].filter((entry) => hasStyle(entry, style));
-  const note = untaggedNote();
-  $("#groups").replaceChildren(...grouped(shown).map(section), ...(note ? [note] : []));
+  $("#groups").replaceChildren(...grouped(shown).map(section));
+  $("#notes").replaceChildren(...[untaggedNote()].filter(Boolean));
   $("#empty").hidden = shown.length > 0;
   if (closet[tab].length) $("#empty").textContent = `Nothing in ${styleOf(style).label} yet.`;
   else $("#empty").textContent = tab === "items"
@@ -272,7 +371,6 @@ const notForSeason = (slot, item) => {
   setSeasons(item.id, seasonsOf(item).filter((id) => id !== season));
   newOutfit({ ...worn, [slot]: null });
   changed();
-  ($(`#piece-${slot}`) || $("#new-outfit") || $(`#season-${season}`)).focus({ preventScroll: true });
   showToast(`${item.name} is out of ${seasonName()} outfits`, "Undo", () => {
     setSeasons(item.id, item.seasons ?? null);
     worn = before.worn;
@@ -281,111 +379,169 @@ const notForSeason = (slot, item) => {
   });
 };
 
-const pieceCard = (slot, item, isOvershadowed) => {
-  const isKept = kept[slot] === item.id;
-  return h("div", { className: "piece" },
-    h("button", {
-      type: "button", className: "card", id: `piece-${slot}`, ariaPressed: String(isKept), ariaLabel: `Keep ${fullName(item)}`,
-      onclick: () => { if (isKept) delete kept[slot]; else kept[slot] = item.id; seen.clear(); render(); $(`#piece-${slot}`).focus({ preventScroll: true }); },
-    }, photo(item), cardText(item)),
-    h("div", { className: "piece-actions" },
-      h("label", { className: "keep", htmlFor: `piece-${slot}`, textContent: isKept ? "Kept" : "Keep" }),
-      // Seasons don't matter for a shirt that is overshadowed.
-      isOvershadowed ? null : h("button", { type: "button", textContent: `Not for ${seasonName()}`, ariaLabel: `Not for ${seasonName()}: ${fullName(item)}`, onclick: () => notForSeason(slot, item) })));
+let taking = false; // whether a press takes a piece out of the season instead of keeping it
+function setTaking(isOn) { taking = isOn; }
+
+const press = (slot, item) => {
+  if (taking) { setTaking(false); notForSeason(slot, item); return; }
+  if (kept[slot] === item.id) delete kept[slot]; else kept[slot] = item.id;
+  seen.clear();
+  render();
 };
 
-const stillness = matchMedia("(prefers-reduced-motion: reduce)");
+const PIN = "M8.5 4h7l-.9 5.4 3.4 3.4v1.4H6v-1.4l3.4-3.4zM12 14.2V20";
+const MINUS = "M6.5 12h11";
+const icon = (name, path) => `<svg class="icon icon-${name}" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+
+/** Changes the picture on a tile. The old one stays until the new one can fade in over it. */
+const swapPhoto = (tile, item, isStill) => {
+  const before = [...tile.querySelectorAll(".photo")];
+  const next = photo(item, true);
+  const clear = () => { for (const old of before) old.remove(); };
+  if (isStill || !before.length) { clear(); tile.prepend(next); return; }
+  next.style.opacity = 0;
+  before.at(-1).after(next);
+  const picture = next.querySelector("img");
+  Promise.resolve(picture?.decode()).then(() => { if (picture) evenOut({ target: picture }); }).catch(() => {})
+    .then(() => { next.style.opacity = ""; return animate(next, { opacity: 0, transform: "scale(0.94)" }).finished; })
+    .catch(() => {}).then(clear);
+};
+
+const tiles = {}; // slot → its button, which stays while the piece in it changes
+const tileOf = (slot, item, { isOvershadowed, isStill }) => {
+  const tile = tiles[slot] ||= h("button", { type: "button", className: "piece", id: `piece-${slot}` },
+    h("span", { className: "piece-name" }), h("span", { className: "badge", innerHTML: icon("pin", PIN) + icon("minus", MINUS) }));
+  const of = `${item.id} ${item.image} ${item.kind}`;
+  if (tile.dataset.of !== of) { swapPhoto(tile, item, isStill || !tile.isConnected); tile.dataset.of = of; }
+  setText(tile.querySelector(".piece-name"), item.name);
+  tile.onclick = () => press(slot, item);
+  tile.disabled = taking && isOvershadowed; // its season doesn't matter under a sweater
+  tile.setAttribute("aria-pressed", String(!taking && kept[slot] === item.id));
+  tile.setAttribute("aria-label", taking ? `Not for ${seasonName()}: ${fullName(item)}` : `Keep ${fullName(item)}`);
+  return tile;
+};
+$("#palette").append(...SLOTS.map(() => h("span")));
+
+let isMoving = false; // while pictures travel up from the list, which shows the change by itself
 /** Shows an outfit from the ranking, its pictures moving up to where the outfit is. */
 const moveUp = (pieces, row) => {
   const show = () => {
+    isMoving = true;
     wear(pieces);
     render();
-    scrollTo({ top: 0, behavior: "instant" });
-    $("#ranking [aria-pressed='true']")?.focus({ preventScroll: true });
+    isMoving = false;
+    if ($("#board").getBoundingClientRect().top < 0) scrollTo({ top: 0, behavior: "instant" });
   };
   if (!document.startViewTransition || stillness.matches) { show(); return; }
   const slots = SLOTS.filter((slot) => pieces[slot]);
-  const nameAll = (photos, isOn = true) => photos.forEach((picture, index) => { picture.style.viewTransitionName = isOn ? `piece-${slots[index]}` : ""; });
-  nameAll(document.querySelectorAll(".outfit .photo"), false);
+  const nameAll = (nodes, isOn = true) => nodes.forEach((node, index) => { node.style.viewTransitionName = isOn ? `piece-${slots[index]}` : ""; });
+  nameAll(document.querySelectorAll(".piece"), false);
   nameAll(row.querySelectorAll(".photo"));
   const move = document.startViewTransition(async () => {
+    nameAll(row.querySelectorAll(".photo"), false);
     show();
-    const photos = [...document.querySelectorAll(".outfit .photo")];
-    nameAll(photos);
-    const drawn = Promise.all(photos.map((picture) => picture.querySelector("img")?.decode().catch(() => {})));
+    const shown = [...document.querySelectorAll(".piece")];
+    nameAll(shown);
+    const drawn = Promise.all(shown.map((tile) => tile.querySelector("img")?.decode().catch(() => {})));
     await Promise.race([drawn, new Promise((resolve) => { setTimeout(resolve, 300); })]);
   });
   move.ready.catch(() => {}); // picking another one straight away skips the rest of this move
-  move.finished.finally(() => nameAll(document.querySelectorAll(".outfit .photo"), false));
+  move.finished.finally(() => nameAll(document.querySelectorAll(".piece"), false));
 };
 
-const thumb = (item) => (item.image ? photo(item) : h("span", { className: "photo is-blank", innerHTML: kindIcon(item.kind) }));
-const rankingList = (shown, score) => {
+let rows = new Map(); // outfit → its row in the list
+const drawRanking = (shown, score) => {
   const outfits = ranked();
   // The outfit on show may have another hidden shirt than the one listed, with the same score.
   const isSame = ({ pieces }) => SLOTS.every((slot) => pieces[slot]?.id === shown[slot]?.id || (slot === "top" && overshadows(shown.mid)));
   const same = outfits.find((outfit) => outfit.score === score && isSame(outfit));
-  if (same) same.pieces = shown;
+  const listedRows = outfits.slice(0, listed).map((outfit) => {
+    const pieces = SLOTS.map((slot) => outfit.pieces[slot]).filter(Boolean);
+    const of = outfit.score + JSON.stringify(pieces.map(({ id, name, image, kind }) => [id, name, image, kind]));
+    const row = rows.get(of) || h("li", {}, h("button", { type: "button", className: "ranked", ariaLabel: `${outfit.score} out of 100: ${pieces.map(({ name }) => name).join(", ")}` },
+      h("span", { className: "ranked-score", textContent: outfit.score }), ...pieces.map((item) => photo(item))));
+    row.firstChild.setAttribute("aria-pressed", String(outfit === same));
+    row.firstChild.onclick = () => { if (outfit !== same) moveUp(outfit.pieces, row); else scrollTo({ top: 0, behavior: stillness.matches ? "instant" : "smooth" }); };
+    return [of, row];
+  });
+  rows = new Map(listedRows);
+  fill($("#ranking-list"), listedRows.map(([, row]) => row));
   const keeping = SLOTS.filter((slot) => kept[slot]).map((slot) => shown[slot].name);
-  return h("section", { id: "ranking", ariaLabel: "Best outfits" },
-    h("h2", {}, "Best outfits", keeping.length ? h("span", { textContent: `with ${new Intl.ListFormat("en").format(keeping)}` }) : null),
-    h("ul", {}, ...outfits.slice(0, listed).map((outfit) => {
-      const pieces = SLOTS.map((slot) => outfit.pieces[slot]).filter(Boolean);
-      return h("li", {}, h("button", {
-        type: "button", className: "ranked", ariaPressed: String(outfit === same), ariaLabel: `${outfit.score} out of 100: ${pieces.map(({ name }) => name).join(", ")}`,
-        onclick: (event) => moveUp(outfit.pieces, event.currentTarget),
-      }, h("span", { className: "ranked-score", textContent: outfit.score }), ...pieces.map(thumb)));
-    })),
-    outfits.length > listed ? h("button", { type: "button", className: "quiet", id: "show-more", textContent: "Show more", onclick: () => {
-      const from = listed;
-      listed += MORE;
-      render();
-      document.querySelectorAll(".ranked")[from].focus({ preventScroll: true });
-    } }) : null);
+  setText($("#ranking-with"), keeping.length ? `with ${inWords(keeping)}` : "");
+  $("#show-more").hidden = outfits.length <= listed;
+};
+$("#show-more").addEventListener("click", () => {
+  const from = listed;
+  listed += MORE;
+  render();
+  const added = [...document.querySelectorAll(".ranked")].slice(from);
+  for (const row of added) animate(row, { opacity: 0, transform: "translateY(12px)" });
+  added[0].focus({ preventScroll: true });
+});
+
+$("#seasons").append(...SEASONS.map(({ id, label }) => {
+  const button = h("button", { type: "button", onclick: () => { if (season === id) return; season = id; setTaking(false); startOver(); render(); } }, steady(label));
+  button.dataset.season = id;
+  return button;
+}));
+$("#take-out").addEventListener("click", () => { setTaking(!taking); render(); });
+
+/** Another good outfit, picked with some chance, around what is kept. */
+const shuffle = () => {
+  const before = JSON.stringify(worn);
+  setTaking(false);
+  newOutfit();
+  render();
+  if (JSON.stringify(worn) === before) showToast(Object.keys(kept).length ? "No other outfit with what you kept" : "That’s the only outfit for now");
 };
 
 const renderOutfit = () => {
-  const view = $("#outfits");
+  pick($("#seasons"), ({ dataset }) => dataset.season === season);
   const { must, nice } = gaps(closet.items, season, style);
-  const list = (words) => new Intl.ListFormat("en").format(words);
   const where = style ? ` in ${styleOf(style).label}` : "";
-  const seasons = h("div", { className: "words", role: "group", ariaLabel: "Season" }, ...SEASONS.map(({ id, label }) => h("button", {
-    type: "button", id: `season-${id}`, textContent: label, ariaPressed: String(id === season),
-    onclick: () => { season = id; startOver(); render(); $(`#season-${id}`).focus(); },
-  })));
 
   // Things that can't be used yet, each a button that opens it.
   const unready = closet.items.filter((item) => !kindOf(item.kind) || (kindOf(item.kind).slot && (!item.color || !seasonsOf(item).length)));
-  const notes = [
+  $("#notes").replaceChildren(...[
     unready.length ? h("p", { className: "note" }, "To use these, add a type, colour or season: ",
       ...unready.map((item) => h("button", { type: "button", textContent: fullName(item), onclick: () => openEntry(item) }))) : null,
     untaggedNote(),
-  ].filter(Boolean);
+  ].filter(Boolean));
 
-  if (must.length) {
-    view.replaceChildren(h("div", { className: "outfit-bar" }, seasons),
-      h("p", { className: "empty", textContent: `For a ${seasonName()} outfit you still need ${list(must)}${where}.` }), ...notes);
-    return;
-  }
+  drawMainAction(must.length ? "add" : "shuffle");
+  $("#look").hidden = must.length > 0;
+  $("#empty").hidden = !must.length;
+  if (must.length) { $("#empty").textContent = `For a ${seasonName()} outfit you still need ${inWords(must)}${where}.`; return; }
 
   if (!currentPieces()) wearBest();
   const pieces = currentPieces();
   const shown = SLOTS.filter((slot) => pieces[slot]);
   const score = scoreOutfit(pieces, style);
-  const again = h("button", { type: "button", className: "solid", id: "new-outfit", textContent: "New outfit", onclick: () => { newOutfit(); render(); $("#new-outfit").focus(); } });
-  const outfit = h("div", { className: "outfit" }, ...shown.map((slot) => pieceCard(slot, pieces[slot], slot === "top" && overshadows(pieces.mid))));
-  outfit.dataset.pieces = shown.length;
 
-  view.replaceChildren(
-    h("div", { className: "outfit-bar" }, seasons, again),
-    outfit,
-    h("div", { className: "match" },
-      h("div", { className: "palette", ariaHidden: "true" }, ...shown.map((slot) => swatch(pieces[slot].color))),
-      h("h2", {}, verdict(score), h("span", { textContent: `${score} out of 100` })),
-      h("p", { textContent: explain(pieces, style) })),
-    ...(nice.length ? [h("p", { className: "note", textContent: `For a full ${seasonName()} outfit you still need ${list(nice)}${where}.` })] : []),
-    rankingList(pieces, score),
-    ...notes);
+  const board = $("#board");
+  const isRelaid = board.childElementCount > 0 && board.dataset.pieces !== String(shown.length);
+  const isStill = isMoving || isRelaid;
+  fill(board, shown.map((slot) => tileOf(slot, pieces[slot], { isStill, isOvershadowed: slot === "top" && overshadows(pieces.mid) })));
+  board.dataset.pieces = shown.length;
+  board.classList.toggle("is-taking", taking);
+  // With more or fewer pieces every tile has a new place, so the board comes in afresh.
+  if (isRelaid && !isMoving) shown.forEach((slot, index) => animate(tiles[slot], { opacity: 0, transform: "scale(0.96)" }, { ...ARRIVE, delay: index * 30, fill: "backwards" }));
+
+  SLOTS.forEach((slot, index) => {
+    const strip = $("#palette").children[index];
+    strip.classList.toggle("is-on", Boolean(pieces[slot]));
+    if (pieces[slot]) strip.style.background = pieces[slot].color;
+  });
+  const { length: keeping } = Object.keys(kept);
+  setText($("#board-hint"), taking ? `Tap the piece that’s wrong for ${seasonName()}`
+    : keeping ? `Keeping ${keeping} ${keeping === 1 ? "piece" : "pieces"}` : "Tap a piece to keep it");
+  setText($("#take-out"), taking ? "Cancel" : `Not for ${seasonName()}`);
+  setText($("#verdict"), verdict(score));
+  setText($("#score"), `${score} out of 100`);
+  setText($("#reason"), explain(pieces, style));
+  $("#still-need").hidden = !nice.length;
+  setText($("#still-need"), `For a full ${seasonName()} outfit you still need ${inWords(nice)}${where}.`);
+  drawRanking(pieces, score);
 };
 
 /* ---------- pictures ---------- */
@@ -458,18 +614,42 @@ const showMessage = (text, state = "error") => {
 const drawPicture = () => {
   const source = editing.preview || (editing.image ? imageUrl(editing.image) : "");
   $("#paste-image").hidden = !source;
+  $("#paste-image").classList.toggle("is-new", Boolean(editing.preview));
   if (source) $("#paste-image").src = source;
   else $("#paste-image").removeAttribute("src");
   $("#paste-hint").hidden = Boolean(source);
   $("#paste-button").classList.toggle("has-image", Boolean(source));
   $("#paste-button").setAttribute("aria-label", source ? "Paste a different picture" : "Paste a picture");
   $("#crop-start").hidden = !source;
+  $("#file-label").textContent = source ? "Replace" : "Choose a photo";
 };
+
+/** A folded list opens under its row, and the other one closes. */
+const FOLDS = ["kind", "brand"];
+const openFold = (name = "", { reveal = true } = {}) => {
+  for (const one of FOLDS) $(`#${one}-row`).setAttribute("aria-expanded", String(one === name));
+  if (name && reveal) setTimeout(() => {
+    if (isOpen(name)) $(`#${name}-fold`).scrollIntoView({ block: "nearest", behavior: stillness.matches ? "instant" : "smooth" });
+  }, MOVE.duration);
+};
+const isOpen = (name) => $(`#${name}-row`).getAttribute("aria-expanded") === "true";
+for (const name of FOLDS) $(`#${name}-row`).addEventListener("click", () => openFold(isOpen(name) ? "" : name));
+// Leaves the choice in view for a moment before it folds away.
+const foldSoon = (name) => setTimeout(() => {
+  if (!isOpen(name)) return;
+  const isInside = $(`#${name}-fold`).contains(document.activeElement);
+  openFold();
+  if (isInside) $(`#${name}-row`).focus({ preventScroll: true });
+}, 140);
 
 const drawChoices = () => {
   for (const button of document.querySelectorAll("#item-kinds button")) button.setAttribute("aria-pressed", String(button.dataset.kind === editing.kind));
   for (const button of document.querySelectorAll("#item-styles button")) button.setAttribute("aria-pressed", String(editing.styles.includes(button.dataset.style)));
-  const isExtra = kindOf(editing.kind)?.slot === null;
+  const kind = kindOf(editing.kind);
+  $("#kind-value").classList.toggle("is-unset", !kind);
+  if (kind) $("#kind-value").innerHTML = kindIcon(kind.id) + kind.label;
+  else $("#kind-value").textContent = "Pick one";
+  const isExtra = kind?.slot === null;
   const seasons = isExtra ? [] : seasonsOf(editing);
   for (const button of document.querySelectorAll("#item-seasons button")) {
     button.disabled = isExtra;
@@ -478,15 +658,14 @@ const drawChoices = () => {
   $("#seasons-hint").textContent = isExtra ? "Not used for this type"
     : seasons.length ? "When you’d wear it"
     : editing.kind ? "Pick one to use it in outfits" : "Filled in when you pick a type";
-  const named = editing.color ? colourName(editing.color) : "from the picture";
+  const named = editing.color ? colourName(editing.color) : "colour";
   $("#item-colour").value = editing.color || "#888888";
   $("#colour-swatch").style.background = editing.color || "none";
-  $("#colour-name").parentElement.classList.toggle("is-unset", !editing.color);
   $("#colour-name").textContent = named[0].toUpperCase() + named.slice(1);
 };
 
 $("#item-kinds").append(...KINDS.map((kind) => {
-  const button = h("button", { type: "button", onclick: () => { editing.kind = kind.id; showMessage(""); drawChoices(); } },
+  const button = h("button", { type: "button", onclick: () => { editing.kind = kind.id; showMessage(""); drawChoices(); foldSoon("kind"); } },
     h("span", { innerHTML: kindIcon(kind.id) }), h("span", { textContent: kind.label }));
   button.dataset.kind = kind.id;
   return button;
@@ -512,32 +691,68 @@ $("#item-seasons").append(...SEASONS.map(({ id, label }) => {
 }));
 $("#item-colour").addEventListener("input", (event) => { editing.color = event.target.value; drawChoices(); });
 
-// The row of logos: brands already in the closet first, narrowed by what's typed.
+// The logos: brands already in the closet first, narrowed by what's typed.
 const drawBrands = (typed = "") => {
   const owned = [...closet.items, ...closet.wants].map(({ brand }) => brand).filter(Boolean);
   const brands = brandsFor(owned, typed);
   $("#item-brands").replaceChildren(...brands.map(({ label }) => {
     const button = h("button", { type: "button", ariaLabel: label, title: label, onclick: () => {
-      brandInput.value = button.getAttribute("aria-pressed") === "true" ? "" : label;
+      const isOn = button.getAttribute("aria-pressed") === "true";
+      brandInput.value = isOn ? "" : label;
       markBrand();
+      if (!isOn) foldSoon("brand");
     } }, brandMark(label, 1.3));
     return button;
   }));
   $("#item-brands").hidden = !brands.length;
-  $("#item-brands").scrollLeft = 0;
+  $("#item-brands").scrollTop = 0;
   $("#brand-hint").hidden = brands.length > 0;
   markBrand();
 };
 const markBrand = () => {
   const label = findBrand(brandInput.value)?.label || brandInput.value.trim();
   for (const button of $("#item-brands").children) button.setAttribute("aria-pressed", String(button.title === label));
+  $("#brand-value").classList.toggle("is-unset", !label);
+  $("#brand-value").replaceChildren(label ? brandMark(label, 1.2) : "Optional");
 };
 brandInput.addEventListener("input", () => drawBrands(brandInput.value));
+brandInput.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); openFold(); $("#brand-row").focus({ preventScroll: true }); } });
+// A new piece needs a type next, so Done on the keyboard goes there.
+nameInput.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || editing.kind || !nameInput.value.trim()) return;
+  event.preventDefault();
+  nameInput.blur();
+  openFold("kind");
+});
+
+/** What would be lost by closing, as text to compare. */
+const filledIn = () => JSON.stringify([nameInput.value, brandInput.value, editing.image, editing.preview, editing.kind, editing.color, editing.styles, editing.seasons]);
+
+// The phone's Back gesture closes the sheet: it has its own step in the history.
+const openSheet = () => {
+  hideToast();
+  dialog.showModal();
+  if (!history.state?.isSheet) history.pushState({ isSheet: true }, "");
+};
+dialog.addEventListener("close", () => {
+  dialog.style.removeProperty("--drag");
+  if (!dialog.open && history.state?.isSheet) history.back();
+});
+window.addEventListener("popstate", () => { if (dialog.open && !history.state?.isSheet) leaveSheet(); });
+
+/** Closes without saving. Anything filled in can be brought back. */
+const leaveSheet = () => {
+  const current = editing;
+  const isLost = filledIn() !== current.opened;
+  stopCrop();
+  dialog.close();
+  if (isLost) showToast("Closed without saving", "Keep editing", () => { if (editing === current && !dialog.open) openSheet(); });
+};
 
 const openEntry = (entry = null, { tagging = false } = {}) => {
   stopCrop();
   if (editing?.preview) URL.revokeObjectURL(editing.preview);
-  if (!entry && tab === "outfits") { tab = "items"; render(); }
+  if (!entry && tab === "outfits") openTab("items");
   editing = { entry, key: tab === "wants" ? "wants" : "items", image: entry?.image || null, picture: null, preview: "", original: null, crop: WHOLE, kind: entry?.kind || null, color: entry?.color || null, styles: entry ? [...(entry.styles || [])] : style ? [style] : [], seasons: entry?.seasons ?? null, tagging };
   const left = tagging ? toTag().length : 0;
   $("#item-heading").textContent = tagging ? `Pick a style${left > 1 ? ` (${left} left)` : ""}` : entry ? "Edit" : tab === "items" ? "Add to clothes" : "Add to missing";
@@ -551,8 +766,10 @@ const openEntry = (entry = null, { tagging = false } = {}) => {
   showMessage("");
   drawPicture();
   drawChoices();
-  dialog.showModal();
   drawBrands();
+  openFold(entry ? "" : "kind", { reveal: false }); // the picture comes first
+  editing.opened = filledIn();
+  openSheet();
   $("#item-form").scrollTop = 0;
   if (tagging) $("#item-seasons").scrollIntoView({ block: "nearest" });
 };
@@ -594,7 +811,7 @@ function stopCrop() {
   drag = null;
   URL.revokeObjectURL($("#crop-image").src);
   $("#crop-image").removeAttribute("src");
-  $(".picture").classList.remove("is-cropping");
+  $("#item-form").classList.remove("is-cropping");
 }
 
 const startCrop = async () => {
@@ -612,11 +829,12 @@ const startCrop = async () => {
     await $("#crop-image").decode();
     if (editing !== current || !cropping) return;
     showMessage("");
+    openFold();
     $(".crop-stage").style.setProperty("--ratio", $("#crop-image").naturalWidth / $("#crop-image").naturalHeight);
     drawCrop();
-    $(".picture").classList.add("is-cropping");
+    $("#item-form").classList.add("is-cropping");
     cropBox.focus({ preventScroll: true });
-    $("#crop").scrollIntoView({ block: "nearest" });
+    $("#item-form").scrollTop = 0;
   } catch {
     if (editing !== current) return;
     stopCrop();
@@ -732,16 +950,16 @@ $("#item-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const name = nameInput.value.trim();
   if (!name) { showMessage("Give it a name."); return; }
-  if (!editing.kind) { showMessage("Pick what it is."); return; }
+  if (!editing.kind) { showMessage("Pick what it is."); openFold("kind"); return; }
   if (editing.tagging && !editing.styles.length) { showMessage("Pick a style, or skip it."); return; }
   const brand = findBrand(brandInput.value)?.label || brandInput.value.trim() || null;
   const current = editing;
   const button = $("#item-save");
   button.disabled = true;
+  button.classList.add("is-busy");
   try {
     if (cropping) await finishCrop().catch(() => { throw new Error(UNCROPPED); });
     if (current.picture) {
-      showMessage("Saving the picture…", "");
       current.image = (await request("closet/images", { method: "POST", body: current.picture })).image;
       current.picture = null;
     }
@@ -752,25 +970,62 @@ $("#item-form").addEventListener("submit", async (event) => {
     if (editing === current) dialog.close();
     changed();
     if (current.tagging) tagNext();
+    else if (!current.entry) cards.get(next.id)?.node.scrollIntoView({ block: "center", behavior: stillness.matches ? "instant" : "smooth" });
   } catch (error) {
     if (error.status === 401) { reopen = true; showLogin(EXPIRED); }
     else showMessage(error.message);
   } finally {
     button.disabled = false;
+    button.classList.remove("is-busy");
   }
 });
 
-$("#item-close").addEventListener("click", () => dialog.close());
+$("#item-close").addEventListener("click", leaveSheet);
 // A crop dragged past the window ends out here too, so the press has to start here to close it.
 let pressedOutside = false;
 dialog.addEventListener("pointerdown", (event) => { pressedOutside = event.target === dialog; });
-dialog.addEventListener("click", (event) => { if (event.target === dialog && pressedOutside) dialog.close(); });
-dialog.addEventListener("cancel", (event) => { if (cropping) { event.preventDefault(); stopCrop(); $("#crop-start").focus(); } });
+dialog.addEventListener("click", (event) => { if (event.target === dialog && pressedOutside) leaveSheet(); });
+dialog.addEventListener("cancel", (event) => {
+  if (event.target !== dialog) return; // closing the photo picker also says cancel
+  event.preventDefault();
+  if (cropping) { stopCrop(); $("#crop-start").focus(); } else leaveSheet();
+});
 $("#item-remove").addEventListener("click", () => { dialog.close(); remove(editing.entry); });
 $("#item-skip").addEventListener("click", () => { skipped.add(editing.entry.id); dialog.close(); tagNext(); });
-$("#add-button").addEventListener("click", () => openEntry());
+
+// On a phone the sheet follows a finger on its top edge, and a flick or a long pull closes it.
+const isPhone = matchMedia("(max-width: 720px)");
+const header = $("#item-header");
+let pull = null; // { id, from, by, at, speed }
+header.addEventListener("pointerdown", (event) => {
+  if (!isPhone.matches || pull || event.button || event.target.closest("button")) return;
+  header.setPointerCapture(event.pointerId);
+  pull = { id: event.pointerId, from: event.clientY, by: 0, at: event.timeStamp, speed: 0 };
+  dialog.classList.add("is-dragged");
+});
+header.addEventListener("pointermove", (event) => {
+  if (event.pointerId !== pull?.id) return;
+  const by = Math.max(0, event.clientY - pull.from);
+  const took = event.timeStamp - pull.at;
+  if (took > 0) pull.speed = (by - pull.by) / took;
+  Object.assign(pull, { by, at: event.timeStamp });
+  dialog.style.setProperty("--drag", `${by}px`);
+});
+for (const type of ["pointerup", "pointercancel"]) header.addEventListener(type, (event) => {
+  if (event.pointerId !== pull?.id) return;
+  const { by, speed } = pull;
+  pull = null;
+  dialog.offsetWidth; // lets go from where the finger left it
+  dialog.classList.remove("is-dragged");
+  if (type === "pointerup" && (by > dialog.offsetHeight * 0.3 || (by > 24 && speed > 0.5))) leaveSheet();
+  else dialog.style.removeProperty("--drag");
+});
+
+$("#main-action").addEventListener("click", () => { if ($("#main-action").dataset.does === "shuffle") shuffle(); else openEntry(); });
 for (const button of document.querySelectorAll("#tabs button")) {
-  button.addEventListener("click", () => { tab = button.dataset.tab; render(); });
+  const label = button.querySelector("span");
+  label.dataset.text = label.textContent;
+  button.addEventListener("click", () => openTab(button.dataset.tab));
 }
 
 /* ---------- signing in ---------- */
@@ -801,7 +1056,7 @@ const load = async () => {
   render();
   save();
   fillColours();
-  if (reopen) { reopen = false; showMessage(""); dialog.showModal(); }
+  if (reopen) { reopen = false; showMessage(""); openSheet(); }
 };
 
 $("#login-form").addEventListener("submit", async (event) => {
