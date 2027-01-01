@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 const load = (path) => import(pathToFileURL(`${process.cwd()}/closet/${path}`));
 const { KINDS, grouped, kindIcon, kindOf } = await load('kinds.mjs');
 const { averageColour, colourName, distance, read } = await load('colour.mjs');
-const { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, makeOutfit, scoreOutfit, seasonNow, seasonsOf, verdict, wearable } = await load('outfits.mjs');
+const { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, makeOutfit, overshadows, scoreOutfit, seasonNow, seasonsOf, verdict, wearable } = await load('outfits.mjs');
 
 // Types
 assert.equal(new Set(KINDS.map(({ id }) => id)).size, KINDS.length);
@@ -224,7 +224,7 @@ const layers = {
 for (const { id: style } of STYLES) for (const { id: season } of SEASONS) {
   const outfits = many(wardrobe, { season, style, seen: new Set() }, 40);
   const where = `${style} ${season}`;
-  assert.ok(outfits.every(({ pieces }) => Object.values(pieces).filter(Boolean).every((item) => item.styles?.includes(style))), where);
+  assert.ok(outfits.every(({ pieces }) => Object.values(pieces).filter((item) => item && !(item === pieces.top && overshadows(pieces.mid))).every((item) => item.styles?.includes(style))), where);
   assert.deepEqual([...new Set(outfits.map(layersOf))].sort(), layers[style][season], where);
   assert.ok(outfits.every((outfit) => outfit.score === scoreOutfit(outfit.pieces, style)), where);
   assert.deepEqual(gaps(wardrobe, season, style).must, [], where);
@@ -258,7 +258,8 @@ for (const { id } of SEASONS) assert.match(id, /^[a-z]{1,20}$/, 'the server acce
 const worn = (id, seasons) => items.map((item) => (item.id === id ? { ...item, seasons } : item));
 const shareOf = (closet, season, id, options = {}) => { const all = many(closet, { season, ...options }, 200); return all.filter(({ pieces }) => Object.values(pieces).some((item) => item?.id === id)).length / all.length; };
 for (const [id, seasons] of [['navy hoodie', ['spring']], ['parka', ['fall']], ['white tee', ['summer']], ['jeans', []]]) for (const { id: season } of SEASONS) {
-  assert.ok(seasons.includes(season) || shareOf(worn(id, seasons), season, id) === 0, `${id} is not for ${season}`);
+  const inSight = many(worn(id, seasons), { season }, 200).some(({ pieces }) => SLOTS.some((slot) => pieces[slot]?.id === id && !(slot === 'top' && overshadows(pieces.mid))));
+  assert.ok(seasons.includes(season) || !inSight, `${id} is not for ${season}`);
 }
 // It beats the type both ways: long sleeves in summer, shorts and a coat in spring
 for (const [id, season] of [['grey long sleeve', 'summer'], ['beige shorts', 'spring'], ['parka', 'spring']]) assert.ok(shareOf(worn(id, [season]), season, id) > 0, `${id} in ${season}`);
@@ -266,8 +267,9 @@ for (const [id, season] of [['grey long sleeve', 'summer'], ['beige shorts', 'sp
 for (const id of ['navy hoodie', 'denim jacket']) {
   const often = shareOf(worn(id, ['summer']), 'summer', id);
   assert.ok(often > 0.05 && often < 0.5, `${id}: ${often}`);
-  assert.equal(makeOutfit(worn(id, ['summer']), { season: 'summer', kept: { [kindOf(items.find((item) => item.id === id).kind).slot]: id }, random }).pieces.top.kind, 'tshirt');
 }
+for (const outfit of many(worn('denim jacket', ['summer']), { season: 'summer', kept: { outer: 'denim jacket' } }, 30)) assert.equal(layersOf(outfit) + outfit.pieces.top.kind, 'outer+toptshirt');
+for (const outfit of many(worn('navy hoodie', ['summer']), { season: 'summer', kept: { mid: 'navy hoodie' } }, 30)) assert.equal(layersOf(outfit), 'mid+top');
 // A closet with no winter coat left says so
 assert.deepEqual(gaps(worn('parka', []).filter(({ kind }) => kind !== 'jacket'), 'winter').nice, ['a jacket or coat']);
 assert.deepEqual(gaps(items.map((item) => (kindOf(item.kind)?.slot === 'bottom' ? { ...item, seasons: ['summer'] } : item)), 'winter').must, ['pants or jeans']);
@@ -279,6 +281,37 @@ assert.ok(shareOf(suits(['winter']), 'summer', 'navy blazer', { style: 'formal' 
 assert.deepEqual(gaps(suits(['winter']).filter(({ id }) => id !== 'grey blazer'), 'summer', 'formal').must, ['a blazer']);
 assert.equal(shareOf(wardrobe, 'summer', 'navy blazer', { style: 'business' }), 0);
 assert.ok(shareOf(suits(['summer']), 'summer', 'navy blazer', { style: 'business' }) > 0);
+
+// A sweater or hoodie overshadows the shirt under it: any style and season will do. Blazers and jackets don't.
+assert.deepEqual(['sweater', 'hoodie', 'blazer', 'jacket', 'coat', 'tshirt'].filter((kind) => overshadows({ kind })), ['sweater', 'hoodie']);
+assert.ok(!overshadows(null));
+const layer = (id, kind, color, styles, seasons = null) => ({ ...tagged(id, kind, color, ...styles), seasons });
+const [tee, sweater, blazer, jacket, pants] = [
+  layer('tee', 'tshirt', 'red', ['casual'], ['summer']), layer('sweater', 'sweater', 'grey', ['business']), layer('blazer', 'blazer', 'navy', ['business']),
+  layer('jacket', 'jacket', 'black', ['business']), layer('pants', 'pants', 'black', ['business']),
+];
+const looks = (closet, season, options = {}) => [...new Set(many(closet, { season, style: 'business', ...options }, 30).map(({ pieces }) => SLOTS.map((slot) => pieces[slot]?.id).filter(Boolean).join('+')))].sort();
+assert.deepEqual(looks([tee, sweater, pants], 'winter'), ['sweater+tee+pants']);
+assert.deepEqual(gaps([tee, sweater, pants], 'winter', 'business').nice, ['a jacket or coat', 'shoes']);
+assert.deepEqual(looks([tee, sweater, jacket, pants], 'winter'), ['jacket+sweater+tee+pants']);
+// Not under a jacket alone, which comes off, nor under a blazer
+assert.deepEqual(looks([tee, sweater, jacket, pants], 'spring'), ['sweater+tee+pants']);
+assert.deepEqual(gaps([tee, jacket, pants], 'spring', 'business').must, ['a shirt']);
+assert.deepEqual(looks([tee, blazer, pants], 'spring'), ['blazer+pants']);
+assert.ok(gaps([tee, blazer, pants], 'spring', 'business').nice.includes('a shirt to go underneath'));
+assert.deepEqual(looks([tee, sweater, blazer, pants], 'spring'), ['sweater+tee+pants'], 'a full outfit beats a blazer with no shirt');
+// Nor on its own in summer, unless a sweater was picked for it
+assert.deepEqual(gaps([tee, sweater, pants], 'summer', 'business').must, ['a shirt or polo']);
+assert.deepEqual(looks([tee, { ...sweater, seasons: ['summer'] }, pants], 'summer'), ['sweater+tee+pants']);
+// Any style: only the season is overlooked. A shirt with every season taken off stays out.
+const notWinter = { ...tee, seasons: ['summer'] };
+assert.deepEqual(looks([notWinter, sweater, pants], 'winter', { style: null }), ['sweater+tee+pants']);
+assert.deepEqual(looks([{ ...tee, seasons: [] }, sweater, pants], 'winter', { style: null }), ['sweater+pants']);
+// Keeping an overshadowed shirt keeps something over it, except a blazer that is kept too
+const proper = layer('proper', 'shirt', 'white', ['business']);
+for (const [kept, expectedLooks] of [
+  [{ top: 'tee' }, ['sweater+tee+pants']], [{ top: 'tee', mid: 'blazer' }, ['blazer+proper+pants']],
+]) assert.deepEqual(looks([tee, proper, sweater, blazer, jacket, pants], 'spring', { kept }), expectedLooks);
 
 // A full closet of clashing colours, the slowest case, stays quick
 const loud = ['#c23434', '#2f9a50', '#e8c24a', '#2f62b5', '#b0309a'];

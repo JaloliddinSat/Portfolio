@@ -147,6 +147,9 @@ admin sign-in. Each is a name and a pasted picture.
 - Each piece can have the seasons it's worn in, saved as `seasons`. Until someone
   picks, it is `null` and the page goes by the type. An empty list keeps it out of
   outfits. "Not for winter" under a piece in an outfit takes out that one season.
+- "Crop" under a picture opens the crop box (`closet/crop.mjs`). A picture pasted just
+  now is cut from the full-size original; a saved one from its saved copy, since the
+  original isn't kept. The colour is worked out again unless it was changed by hand.
 - `closet/colour.mjs` finds a piece's colour: the average, in CIELAB, of the
   middle half of its picture. The plain background is traced in from the edges and
   left out. The colour is saved with the piece and can be changed by hand.
@@ -198,6 +201,11 @@ The style decides which pieces can be used, and changes the rest:
 | Business casual | the season's | strong colours cost more |
 | Business formal | always a blazer over a shirt, and a coat in winter | strong colours cost the most |
 
+A sweater or hoodie overshadows the shirt under it (`overshadows`), so that shirt can be
+of any style and season, as long as it has one season. A jacket comes off indoors and a
+blazer is open at the top, so the shirt under those has to fit by itself. "Not for
+winter" isn't offered on an overshadowed shirt, because its seasons don't matter there.
+
 A blazer goes where a sweater does, but the shirt under it shows, so that shirt
 counts in full. A blazer and pants of the same colour are a suit and match
 perfectly. Business formal also takes points off for anything but a suit and for a
@@ -240,8 +248,8 @@ The colour rules come from these. The weights are my own reading of them, not me
 Browsers keep these files for hours, so raise every `?v=` in `closet/` together
 when any of them changes.
 
-Tests: `node tests/closet.test.mjs`, `node tests/closet-brands.test.mjs` and
-`node tests/closet-outfits.test.mjs`.
+Tests: `node tests/closet.test.mjs`, `node tests/closet-brands.test.mjs`,
+`node tests/closet-outfits.test.mjs` and `node tests/closet-crop.test.mjs`.
 
 ## Testing the private pages
 

@@ -19,9 +19,9 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/closet/closet.css?v=7" />
-    <script type="module" src="/closet/theme.mjs?v=7"></script>
-    <script type="module" src="/closet/closet.js?v=7"></script>
+    <link rel="stylesheet" href="/closet/closet.css?v=8" />
+    <script type="module" src="/closet/theme.mjs?v=8"></script>
+    <script type="module" src="/closet/closet.js?v=8"></script>
   </head>
   <body>
     <main class="auth-shell" id="auth-shell">
@@ -84,7 +84,20 @@
             <img id="paste-image" alt="" hidden />
             <span id="paste-hint"><strong>Paste a picture</strong><small id="paste-help"></small></span>
           </button>
-          <label class="file-link quiet">Choose a photo<input id="file-input" type="file" accept="image/*" /></label>
+          <div class="crop" id="crop">
+            <div class="crop-stage">
+              <img id="crop-image" alt="" draggable="false" />
+              <div class="crop-box" id="crop-box" tabindex="0" role="group" aria-label="Crop box. Arrow keys move it, and with Shift they resize it."></div>
+            </div>
+          </div>
+          <div class="picture-actions">
+            <button class="quiet" type="button" id="crop-start" hidden>Crop</button>
+            <label class="file-link quiet">Choose a photo<input id="file-input" type="file" accept="image/*" /></label>
+          </div>
+          <div class="picture-actions" id="crop-actions">
+            <button class="quiet" type="button" id="crop-cancel">Cancel</button>
+            <button type="button" id="crop-done">Done</button>
+          </div>
         </div>
         <div class="fields">
           <label class="row"><span>Name</span><input id="item-name" maxlength="80" enterkeyhint="done" required /></label>

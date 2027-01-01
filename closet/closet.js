@@ -1,7 +1,8 @@
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=7";
-import { averageColour, colourName } from "./colour.mjs?v=7";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=7";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, makeOutfit, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, verdict, wearable } from "./outfits.mjs?v=7";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=8";
+import { averageColour, colourName } from "./colour.mjs?v=8";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=8";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=8";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, makeOutfit, overshadows, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=8";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -240,6 +241,7 @@ const newOutfit = (hold = kept) => {
 const currentPieces = () => {
   if (!worn) return null;
   const choices = wearable(closet.items, season, style);
+  choices.top = topsWith(choices, choices.mid.find(({ id }) => id === worn.mid));
   const pieces = Object.fromEntries(SLOTS.map((slot) => [slot, choices[slot].find(({ id }) => id === worn[slot]) || null]));
   return SLOTS.every((slot) => Boolean(pieces[slot]) === Boolean(worn[slot])) ? pieces : null;
 };
@@ -262,7 +264,7 @@ const notForSeason = (slot, item) => {
   });
 };
 
-const pieceCard = (slot, item) => {
+const pieceCard = (slot, item, isOvershadowed) => {
   const isKept = kept[slot] === item.id;
   return h("div", { className: "piece" },
     h("button", {
@@ -271,7 +273,8 @@ const pieceCard = (slot, item) => {
     }, photo(item), cardText(item)),
     h("div", { className: "piece-actions" },
       h("label", { className: "keep", htmlFor: `piece-${slot}`, textContent: isKept ? "Kept" : "Keep" }),
-      h("button", { type: "button", textContent: `Not for ${seasonName()}`, ariaLabel: `Not for ${seasonName()}: ${fullName(item)}`, onclick: () => notForSeason(slot, item) })));
+      // Seasons don't matter for a shirt that is overshadowed.
+      isOvershadowed ? null : h("button", { type: "button", textContent: `Not for ${seasonName()}`, ariaLabel: `Not for ${seasonName()}: ${fullName(item)}`, onclick: () => notForSeason(slot, item) })));
 };
 
 const renderOutfit = () => {
@@ -303,7 +306,7 @@ const renderOutfit = () => {
   const shown = SLOTS.filter((slot) => pieces[slot]);
   const score = scoreOutfit(pieces, style);
   const again = h("button", { type: "button", className: "solid", id: "new-outfit", textContent: "New outfit", onclick: () => { newOutfit(); render(); $("#new-outfit").focus(); } });
-  const outfit = h("div", { className: "outfit" }, ...shown.map((slot) => pieceCard(slot, pieces[slot])));
+  const outfit = h("div", { className: "outfit" }, ...shown.map((slot) => pieceCard(slot, pieces[slot], slot === "top" && overshadows(pieces.mid))));
   outfit.dataset.pieces = shown.length;
 
   view.replaceChildren(
@@ -318,22 +321,20 @@ const renderOutfit = () => {
 
 /* ---------- pictures ---------- */
 
-// Shrinks a picture before upload. Clear backgrounds become white.
-const shrink = async (blob) => {
+// Cuts out the cropped part and shrinks it before upload. Clear backgrounds become white.
+const shrink = async (blob, crop = WHOLE) => {
   const url = URL.createObjectURL(blob);
   try {
     const image = new Image();
     image.src = url;
     await image.decode();
-    const scale = Math.min(1, MAX_PICTURE_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
-    const canvas = h("canvas", {
-      width: Math.max(1, Math.round(image.naturalWidth * scale)),
-      height: Math.max(1, Math.round(image.naturalHeight * scale)),
-    });
+    const [width, height] = [image.naturalWidth * crop.width, image.naturalHeight * crop.height];
+    const scale = Math.min(1, MAX_PICTURE_SIDE / Math.max(width, height));
+    const canvas = h("canvas", { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) });
     const context = canvas.getContext("2d");
     context.fillStyle = "#ffffff";
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    context.drawImage(image, image.naturalWidth * crop.x, image.naturalHeight * crop.y, width, height, 0, 0, canvas.width, canvas.height);
     const encode = (type) => new Promise((resolve) => canvas.toBlob(resolve, type, 0.86));
     const webp = await encode("image/webp");
     return webp?.type === "image/webp" ? webp : await encode("image/jpeg"); // Safari can't write WebP
@@ -376,7 +377,9 @@ const NO_PICTURE = "There’s no picture copied yet. Copy one, then paste it her
 
 /* ---------- add and edit ---------- */
 
-let editing = null; // { entry (null when adding), key, image, picture, preview, kind, color, styles, seasons, tagging }
+// { entry (null when adding), key, image, picture, preview, original, crop, kind, color, styles, seasons, tagging }
+// `picture` is what will be uploaded, cut from `original` at `crop`.
+let editing = null;
 
 const showMessage = (text, state = "error") => {
   itemMessage.textContent = text;
@@ -391,6 +394,7 @@ const drawPicture = () => {
   $("#paste-hint").hidden = Boolean(source);
   $("#paste-button").classList.toggle("has-image", Boolean(source));
   $("#paste-button").setAttribute("aria-label", source ? "Paste a different picture" : "Paste a picture");
+  $("#crop-start").hidden = !source;
 };
 
 const drawChoices = () => {
@@ -403,7 +407,7 @@ const drawChoices = () => {
     button.setAttribute("aria-pressed", String(seasons.includes(button.dataset.season)));
   }
   $("#seasons-hint").textContent = isExtra ? "Not used for this type"
-    : seasons.length ? "When you’d wear it, even under a layer"
+    : seasons.length ? "When you’d wear it"
     : editing.kind ? "Pick one to use it in outfits" : "Filled in when you pick a type";
   const named = editing.color ? colourName(editing.color) : "from the picture";
   $("#item-colour").value = editing.color || "#888888";
@@ -462,9 +466,10 @@ const markBrand = () => {
 brandInput.addEventListener("input", () => drawBrands(brandInput.value));
 
 const openEntry = (entry = null, { tagging = false } = {}) => {
+  stopCrop();
   if (editing?.preview) URL.revokeObjectURL(editing.preview);
   if (!entry && tab === "outfits") { tab = "items"; render(); }
-  editing = { entry, key: tab === "wants" ? "wants" : "items", image: entry?.image || null, picture: null, preview: "", kind: entry?.kind || null, color: entry?.color || null, styles: entry ? [...(entry.styles || [])] : style ? [style] : [], seasons: entry?.seasons ?? null, tagging };
+  editing = { entry, key: tab === "wants" ? "wants" : "items", image: entry?.image || null, picture: null, preview: "", original: null, crop: WHOLE, kind: entry?.kind || null, color: entry?.color || null, styles: entry ? [...(entry.styles || [])] : style ? [style] : [], seasons: entry?.seasons ?? null, tagging };
   const left = tagging ? toTag().length : 0;
   $("#item-heading").textContent = tagging ? `Pick a style${left > 1 ? ` (${left} left)` : ""}` : entry ? "Edit" : tab === "items" ? "Add to clothes" : "Add to missing";
   $("#paste-help").textContent = onPhone
@@ -486,13 +491,14 @@ const openEntry = (entry = null, { tagging = false } = {}) => {
 const usePicture = async (blob) => {
   if (!dialog.open) openEntry();
   const current = editing;
+  stopCrop();
   try {
     const picture = await shrink(blob);
     const preview = URL.createObjectURL(picture);
     const color = await pictureColour(preview);
     if (editing !== current) { URL.revokeObjectURL(preview); return; }
     if (current.preview) URL.revokeObjectURL(current.preview);
-    Object.assign(current, { picture, preview, color: color || current.color });
+    Object.assign(current, { picture, preview, original: blob, crop: WHOLE, color: color || current.color });
     showMessage("");
     drawPicture();
     drawChoices();
@@ -501,6 +507,118 @@ const usePicture = async (blob) => {
     showMessage("That picture could not be read. Try another one.");
   }
 };
+
+/* ---------- cropping ---------- */
+
+const cropBox = $("#crop-box");
+let cropping = null; // the box while cropping, or null
+
+let drag = null; // { id, box, grip, from } from where a drag began
+
+const drawCrop = () => {
+  for (const [side, value] of Object.entries({ left: cropping.x, top: cropping.y, width: cropping.width, height: cropping.height })) cropBox.style[side] = `${value * 100}%`;
+};
+
+function stopCrop() {
+  if (!cropping) return;
+  cropping = null;
+  drag = null;
+  URL.revokeObjectURL($("#crop-image").src);
+  $("#crop-image").removeAttribute("src");
+  $(".picture").classList.remove("is-cropping");
+}
+
+const startCrop = async () => {
+  const current = editing;
+  try {
+    // A saved picture is fetched back. One pasted just now is still here in full.
+    if (!current.original) {
+      const response = await fetch(imageUrl(current.image), { credentials: "same-origin" });
+      if (!response.ok) throw new Error();
+      current.original = await response.blob();
+    }
+    if (editing !== current || cropping) return;
+    $("#crop-image").src = URL.createObjectURL(current.original);
+    cropping = { ...current.crop };
+    await $("#crop-image").decode();
+    if (editing !== current || !cropping) return;
+    showMessage("");
+    $(".crop-stage").style.setProperty("--ratio", $("#crop-image").naturalWidth / $("#crop-image").naturalHeight);
+    drawCrop();
+    $(".picture").classList.add("is-cropping");
+    cropBox.focus({ preventScroll: true });
+    $("#crop").scrollIntoView({ block: "nearest" });
+  } catch {
+    if (editing !== current) return;
+    stopCrop();
+    showMessage("That picture could not be opened for cropping.");
+  }
+};
+
+const finishCrop = async () => {
+  if (!cropping) return;
+  const current = editing;
+  const crop = isWhole(cropping) ? WHOLE : cropping;
+  const isSame = Object.keys(WHOLE).every((key) => crop[key] === current.crop[key]);
+  if (isSame) { stopCrop(); return; }
+  const shown = current.preview || imageUrl(current.image);
+  const picture = await shrink(current.original, crop);
+  const preview = URL.createObjectURL(picture);
+  // The colour follows the picture, unless it was changed by hand.
+  const isOwn = current.color && current.color !== await pictureColour(shown);
+  const color = isOwn ? null : await pictureColour(preview);
+  if (editing !== current) { URL.revokeObjectURL(preview); return; }
+  if (current.preview) URL.revokeObjectURL(current.preview);
+  Object.assign(current, { picture, preview, crop, color: color || current.color });
+  stopCrop();
+  drawPicture();
+  drawChoices();
+};
+
+const inPicture = (event) => {
+  const { left, top, width, height } = $("#crop-image").getBoundingClientRect();
+  return { point: { x: (event.clientX - left) / width, y: (event.clientY - top) / height }, per: { x: 1 / width, y: 1 / height } };
+};
+const scaled = ({ x, y }, by) => ({ x: x * by, y: y * by });
+const CURSORS = { "0,0": "move", "-1,-1": "nwse-resize", "1,1": "nwse-resize", "1,-1": "nesw-resize", "-1,1": "nesw-resize", "-1,0": "ew-resize", "1,0": "ew-resize", "0,-1": "ns-resize", "0,1": "ns-resize" };
+const EDGE = 24; // pixels around an edge that take hold of it
+const SMALLEST = 40; // pixels
+
+$("#crop").addEventListener("pointerdown", (event) => {
+  if (!cropping || drag || event.button) return;
+  const { point, per } = inPicture(event);
+  const grip = gripAt(cropping, point, scaled(per, EDGE));
+  if (!grip) return;
+  event.preventDefault();
+  cropBox.focus({ preventScroll: true });
+  $("#crop").setPointerCapture(event.pointerId);
+  drag = { id: event.pointerId, box: { ...cropping }, grip, from: point };
+});
+$("#crop").addEventListener("pointermove", (event) => {
+  if (!cropping) return;
+  const { point, per } = inPicture(event);
+  if (!drag) { const grip = gripAt(cropping, point, scaled(per, EDGE)); $("#crop").style.cursor = grip ? CURSORS[`${grip.x},${grip.y}`] : ""; return; }
+  if (event.pointerId !== drag.id) return;
+  cropping = dragBox(drag.box, drag.grip, { x: point.x - drag.from.x, y: point.y - drag.from.y }, scaled(per, SMALLEST));
+  drawCrop();
+});
+for (const type of ["pointerup", "pointercancel"]) $("#crop").addEventListener(type, (event) => { if (event.pointerId === drag?.id) drag = null; });
+
+// Arrow keys move the box, and with Shift its bottom right corner.
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+cropBox.addEventListener("keydown", (event) => {
+  const arrow = ARROWS[event.key];
+  if (event.key === "Enter") { event.preventDefault(); $("#crop-done").click(); }
+  if (!arrow) return;
+  event.preventDefault();
+  cropping = dragBox(cropping, event.shiftKey ? { x: 1, y: 1 } : { x: 0, y: 0 }, { x: arrow[0] * 0.02, y: arrow[1] * 0.02 }, { x: 0.1, y: 0.1 });
+  drawCrop();
+});
+
+const UNCROPPED = "That picture could not be cropped. Try again.";
+$("#crop-start").addEventListener("click", startCrop);
+$("#crop-cancel").addEventListener("click", () => { stopCrop(); $("#crop-start").focus(); });
+$("#crop-done").addEventListener("click", () => finishCrop().then(() => $("#crop-start").focus()).catch(() => showMessage(UNCROPPED)));
 
 // ⌘V works anywhere on the page, whether or not the Add window is open.
 document.addEventListener("paste", (event) => {
@@ -552,6 +670,7 @@ $("#item-form").addEventListener("submit", async (event) => {
   const button = $("#item-save");
   button.disabled = true;
   try {
+    if (cropping) await finishCrop().catch(() => { throw new Error(UNCROPPED); });
     if (current.picture) {
       showMessage("Saving the picture…", "");
       current.image = (await request("closet/images", { method: "POST", body: current.picture })).image;
@@ -573,7 +692,11 @@ $("#item-form").addEventListener("submit", async (event) => {
 });
 
 $("#item-close").addEventListener("click", () => dialog.close());
-dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+// A crop dragged past the window ends out here too, so the press has to start here to close it.
+let pressedOutside = false;
+dialog.addEventListener("pointerdown", (event) => { pressedOutside = event.target === dialog; });
+dialog.addEventListener("click", (event) => { if (event.target === dialog && pressedOutside) dialog.close(); });
+dialog.addEventListener("cancel", (event) => { if (cropping) { event.preventDefault(); stopCrop(); $("#crop-start").focus(); } });
 $("#item-remove").addEventListener("click", () => { dialog.close(); remove(editing.entry); });
 $("#item-skip").addEventListener("click", () => { skipped.add(editing.entry.id); dialog.close(); tagNext(); });
 $("#add-button").addEventListener("click", () => openEntry());

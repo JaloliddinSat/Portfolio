@@ -177,9 +177,24 @@ html.theme-fading, html.theme-fading * {
 .paste-box > span { display: grid; gap: 6px; max-width: 28ch; padding: 20px; }
 .paste-box strong { font-weight: 500; }
 .paste-box small { color: var(--muted); font-size: 0.875rem; }
-.file-link { position: relative; display: grid; width: max-content; margin: 0 auto; cursor: pointer; font-size: 0.875rem; place-items: center; }
+.picture-actions { display: flex; justify-content: center; gap: 28px; font-size: 0.875rem; }
+.picture-actions button { min-width: 44px; min-height: 44px; text-align: center; }
+#crop-done { font-weight: 500; }
+.file-link { position: relative; display: grid; cursor: pointer; place-items: center; }
 .file-link:focus-within { border-radius: 3px; outline: 2px solid var(--focus); }
 .file-link input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+/* The whole picture, with what will be cut off dimmed. Room around it keeps its edges
+   easy to grab. The box is dark, since most pictures have a white background. */
+.crop { --height: 375px; display: grid; height: var(--height); padding: 16px; border-radius: 3px; background: var(--surface); place-items: center; touch-action: none; user-select: none; -webkit-user-select: none; }
+.crop-stage { position: relative; width: min(100%, (var(--height) - 32px) * var(--ratio, 1)); aspect-ratio: var(--ratio, 1); overflow: hidden; }
+.crop-stage img { display: block; width: 100%; height: 100%; background: #ffffff; pointer-events: none; }
+.crop-box { --edge: #141414; position: absolute; outline: 0; box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.6); }
+.crop-box:focus-visible { --edge: #2d5fb8; outline: 0; }
+.crop-box::after { position: absolute; inset: 0; content: ""; --bar: linear-gradient(var(--edge) 0 0); border: 1px solid var(--edge); background: var(--bar) 0 0 / 18px 3px, var(--bar) 0 0 / 3px 18px, var(--bar) 100% 0 / 18px 3px, var(--bar) 100% 0 / 3px 18px, var(--bar) 0 100% / 18px 3px, var(--bar) 0 100% / 3px 18px, var(--bar) 100% 100% / 18px 3px, var(--bar) 100% 100% / 3px 18px; background-repeat: no-repeat; filter: drop-shadow(0 0 1px #ffffff) drop-shadow(0 0 1px #ffffff); }
+.crop, #crop-actions, .is-cropping > :not(.crop, #crop-actions) { display: none; }
+.is-cropping .crop { display: grid; }
+.is-cropping #crop-actions { display: flex; }
 
 .fields { min-width: 0; }
 .row .colour { display: flex; align-items: center; gap: 10px; font-size: 1rem; }
@@ -233,5 +248,6 @@ html.theme-fading, html.theme-fading * {
   .sheet { width: 100%; height: 100dvh; max-height: none; margin: 0; border-radius: 0; }
   .sheet form { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; height: 100%; max-height: none; padding: 0 16px; }
   .paste-box { height: min(34dvh, 280px); aspect-ratio: auto; }
+  .crop { --height: min(52dvh, 420px); }
   .sheet footer { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 }

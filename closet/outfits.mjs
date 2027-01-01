@@ -9,8 +9,8 @@
 //  - Near misses, like navy with black, look like a mistake.
 //  - The dressier the style, the less strong colour. Business formal is a dark
 //    blazer with matching pants, a light shirt and dark shoes.
-import { colourName, distance, hueGap, read } from "./colour.mjs?v=7";
-import { kindOf } from "./kinds.mjs?v=7";
+import { colourName, distance, hueGap, read } from "./colour.mjs?v=8";
+import { kindOf } from "./kinds.mjs?v=8";
 
 // From the outside in, then down.
 export const SLOTS = ["outer", "mid", "top", "bottom", "shoes"];
@@ -80,6 +80,12 @@ const layersFor = (season, style) => {
 export const seasonNow = (date = new Date()) => ["winter", "spring", "summer", "fall"][Math.floor(((date.getMonth() + 1) % 12) / 3)];
 
 const slotOf = (item) => kindOf(item.kind)?.slot || null;
+
+/**
+ * Whether it hides the shirt under it, so that shirt can be of any style and season.
+ * A blazer is open at the top and a jacket comes off indoors, so they don't.
+ */
+export const overshadows = (item) => slotOf(item || {}) === "mid" && item.kind !== "blazer";
 
 const clamp = (value) => Math.min(1, Math.max(0, value));
 /** Straight lines between [input, output] points. */
@@ -154,12 +160,10 @@ export const scoreOutfit = (pieces, style = null) => {
   const { outer, mid, top, bottom, shoes } = pieces;
   const formal = style === "formal";
   const suit = isSuit(pieces);
-  // A shirt under a sweater or hoodie barely shows, so it counts for little. A
-  // blazer is worn open at the top, so the shirt under it counts in full.
-  const isOpen = mid?.kind === "blazer";
+  // An overshadowed shirt barely shows, so it counts for little. One under a blazer counts in full.
   const body = mid || top;
-  const under = mid && !isOpen ? top : null;
-  const shirt = isOpen ? top : null;
+  const under = overshadows(mid) ? top : null;
+  const shirt = mid && !under ? top : null;
   const match = (one, two) => {
     if (suit && one === mid && two === bottom) return 1;
     const score = pairOf(one.color, two.color);
@@ -197,7 +201,7 @@ export const explain = (pieces, style = null) => {
   const { mid, top, bottom } = pieces;
   const body = mid || top;
   const isBlazer = mid?.kind === "blazer";
-  const under = mid && !isBlazer ? top : null; // barely shows
+  const under = overshadows(mid) ? top : null; // barely shows
   const isLoud = (item) => loudness(item.color) > 0.42;
   const loud = SLOTS.filter((slot) => pieces[slot] && pieces[slot] !== under).map((slot) => [slot, pieces[slot]]).filter(([, item]) => isLoud(item));
   const lines = [];
@@ -245,7 +249,7 @@ const shuffled = (list, random) => {
   return copy;
 };
 
-/** Pieces that can go in an outfit of that season and style, by slot. */
+/** Pieces that can go in an outfit of that season and style, by slot, and as `under` the shirts a sweater or hoodie can hide. */
 export const wearable = (items, season, style = null) => {
   const ready = items.filter((item) => item.color && hasStyle(item, style));
   const inSeason = ready.filter((item) => seasonsOf(item).includes(season));
@@ -256,8 +260,11 @@ export const wearable = (items, season, style = null) => {
     choices.mid = blazers.filter((item) => seasonsOf(item).includes(season));
     if (!choices.mid.length) choices.mid = blazers.filter(({ seasons }) => !seasons);
   }
+  choices.under = items.filter((item) => item.color && slotOf(item) === "top" && seasonsOf(item).length);
   return choices;
 };
+/** The shirts that can be worn with a sweater, hoodie or blazer, or with none. */
+export const topsWith = (choices, mid) => (overshadows(mid) ? choices.under : choices.top);
 
 const NEEDS = {
   top: "a shirt", summerTop: "a T-shirt, shirt or polo", bottom: "pants or jeans", summerBottom: "shorts or pants",
@@ -273,28 +280,31 @@ export const gaps = (items, season, style = null) => {
     const nice = [season === "winter" && !has.outer.length && needs.outer, !has.shoes.length && needs.shoes];
     return { must: must.filter(Boolean), nice: nice.filter(Boolean) };
   }
-  const body = summer ? has.top.length : has.top.length + has.mid.length;
+  const canLayer = has.mid.some((mid) => topsWith(has, mid).length);
+  const body = has.top.length || (summer ? canLayer : has.mid.length);
   const must = [!body && (summer ? needs.summerTop : needs.top), !has.bottom.length && (summer ? needs.summerBottom : needs.bottom)];
   const nice = [
     season === "winter" && !has.outer.length && needs.outer,
     ["winter", "fall"].includes(season) && !has.mid.length && needs.mid,
     season === "spring" && !has.mid.length && !has.outer.length && needs.layer,
-    Boolean(body) && !has.top.length && "a shirt to go underneath",
+    Boolean(body) && !has.top.length && !canLayer && "a shirt to go underneath",
     !has.shoes.length && needs.shoes,
   ];
   return { must: must.filter(Boolean), nice: nice.filter(Boolean) };
 };
 
 /** The layers that this closet can make, holding on to kept pieces. */
-const stacksFor = (season, style, choices, isKept) => {
+const stacksFor = (season, style, choices, kept) => {
   const stacks = layersFor(season, style);
-  let can = stacks.filter((stack) => stack.every((slot) => choices[slot].length));
+  const topsIn = (stack) => (stack.includes("mid") && choices.mid.length ? choices.mid.flatMap((mid) => topsWith(choices, mid)) : choices.top);
+  const has = (stack, slot) => (slot === "top" ? topsIn(stack) : choices[slot]);
+  let can = stacks.filter((stack) => stack.every((slot) => has(stack, slot).length));
   if (!can.length) {
     // Something is missing, so wear as many of the layers as there are.
-    const partly = stacks.map((stack) => stack.filter((slot) => choices[slot].length)).filter((stack) => stack.includes("mid") || stack.includes("top"));
+    const partly = stacks.map((stack) => stack.filter((slot) => has(stack, slot).length)).filter((stack) => stack.includes("mid") || stack.includes("top"));
     can = partly.filter((stack) => stack.length === Math.max(...partly.map(({ length }) => length)));
   }
-  const keeps = (stack) => stack.filter(isKept).length;
+  const keeps = (stack) => stack.filter((slot) => has(stack, slot).some(({ id }) => id === kept[slot])).length;
   const most = Math.max(...can.map(keeps));
   return can.filter((stack) => keeps(stack) === most);
 };
@@ -308,13 +318,22 @@ const stacksFor = (season, style, choices, isKept) => {
 export const makeOutfit = (items, { season, style = null, kept = {}, seen = new Set(), random = Math.random }) => {
   const choices = wearable(items, season, style);
   if (gaps(items, season, style).must.length) return null;
-  const isKept = (slot) => choices[slot].some(({ id }) => id === kept[slot]);
-  const stacks = shuffled(stacksFor(season, style, choices, isKept), random);
-  for (const slot of SLOTS) if (isKept(slot)) choices[slot] = choices[slot].filter(({ id }) => id === kept[slot]);
+  const pin = (slot, id) => {
+    const isKept = choices[slot].some((item) => item.id === id);
+    if (isKept) choices[slot] = choices[slot].filter((item) => item.id === id);
+    return isKept;
+  };
+  for (const slot of SLOTS) if (slot !== "top") pin(slot, kept[slot]);
+  // A kept shirt that doesn't fit the season or style itself needs something that overshadows it.
+  const fits = pin("top", kept.top);
+  if (fits) pin("under", kept.top);
+  else if (choices.mid.some(overshadows) && pin("under", kept.top)) choices.mid = choices.mid.filter(overshadows);
+  const stacks = shuffled(stacksFor(season, style, choices, kept), random);
 
   // Taking turns between the season's kinds of layering.
   const startSlot = (stack) => (stack.includes("mid") ? "mid" : "top");
-  const queues = stacks.map((stack) => shuffled(choices[startSlot(stack)], random).map((start) => ({ stack, start })));
+  const startsFor = (stack) => choices[startSlot(stack)].filter((start) => startSlot(stack) === "top" || !stack.includes("top") || topsWith(choices, start).length);
+  const queues = stacks.map((stack) => shuffled(startsFor(stack), random).map((start) => ({ stack, start })));
   const starts = Array.from({ length: STARTS_TO_TRY }, (_, turn) => queues.map((queue) => queue[turn])).flat().filter(Boolean).slice(0, STARTS_TO_TRY);
 
   const favourites = styleOf(style).best || seasonOf(season).best;
@@ -324,7 +343,7 @@ export const makeOutfit = (items, { season, style = null, kept = {}, seen = new 
   const outfitsFor = ({ stack, start }) => {
     const first = startSlot(stack);
     const best = (list, count) => list.map((pieces) => ({ pieces, rank: rank(pieces) })).sort((a, b) => b.rank - a.rank).slice(0, count).map(({ pieces }) => pieces);
-    const withEach = (pieces, slot) => shuffled(choices[slot], random).map((item) => ({ ...pieces, [slot]: item }));
+    const withEach = (pieces, slot) => shuffled(slot === "top" ? topsWith(choices, start) : choices[slot], random).map((item) => ({ ...pieces, [slot]: item }));
     let looks = [{ outer: null, mid: null, top: null, bottom: null, shoes: null, [first]: start }];
     for (const slot of ["bottom", "shoes", "outer"]) {
       if (choices[slot].length && (slot !== "outer" || stack.includes("outer"))) looks = best(looks.flatMap((pieces) => withEach(pieces, slot)), PARTIALS_KEPT);
