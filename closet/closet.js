@@ -1,10 +1,11 @@
-import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=21";
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=21";
-import { COLOURS, clothesColour, colourName, hueHex, read, readPicture } from "./colour.mjs?v=21";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=21";
-import { recolour, study, whiten } from "./recolour.mjs?v=21";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=21";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=21";
+import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=22";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=22";
+import { COLOURS, clothesColour, colourName, hueHex, read, readPicture } from "./colour.mjs?v=22";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=22";
+import { recolour, study, whiten } from "./recolour.mjs?v=22";
+import { isPictureLink, shopLink, shopOf } from "./link.mjs?v=22";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=22";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=22";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -15,13 +16,14 @@ const saveStatus = $("#save-status");
 const dialog = $("#item-dialog");
 const nameInput = $("#item-name");
 const brandInput = $("#item-brand");
+const linkInput = $("#item-link");
 const itemMessage = $("#item-message");
 
 const MAX_PICTURE_SIDE = 900;
 const onPhone = matchMedia("(hover: none)").matches;
 const pasteKeys = /Mac/.test(navigator.platform) ? "⌘V" : "Ctrl+V";
 
-let closet = null; // { items, wants }, each entry { id, name, image, kind, color, brand, styles, seasons }
+let closet = null; // { items, wants }, each entry { id, name, image, kind, color, brand, styles, seasons, link }
 let tab = "items";
 let style = null; // the style every tab is narrowed to, or null for any
 let dirty = false;
@@ -320,9 +322,14 @@ const cardText = ({ name, brand, color }) => h("span", { className: "card-text" 
 // Tells apart pieces that share a name where there's no picture beside them.
 const fullName = ({ name, brand }) => (brand ? `${name} (${brand})` : name);
 
+/** Opens a shop beside the closet, without telling it where the visit came from. */
+const shopAnchor = (link, props) => h("a", { href: link, target: "_blank", rel: "noopener noreferrer", ...props });
+
 const card = (entry) => h("li", {},
   h("button", { type: "button", className: "card", onclick: () => openEntry(entry) }, photo(entry), cardText(entry)),
-  tab === "wants" ? h("button", { type: "button", className: "chip", textContent: "Got it", ariaLabel: `Got it: ${fullName(entry)}`, onclick: () => gotIt(entry) }) : null);
+  tab === "wants" ? h("div", { className: "card-actions" },
+    entry.link ? shopAnchor(entry.link, { className: "chip", textContent: "Shop", title: shopOf(entry.link), ariaLabel: `Shop for ${fullName(entry)} at ${shopOf(entry.link)}` }) : null,
+    h("button", { type: "button", className: "chip", textContent: "Got it", ariaLabel: `Got it: ${fullName(entry)}`, onclick: () => gotIt(entry) })) : null);
 
 const cards = new Map(); // id → { of, node }, so a picture that stays isn't loaded again
 const cardOf = (entry) => {
@@ -348,8 +355,15 @@ const glide = (change) => {
   }
 };
 
+let including = false; // whether outfits may use the Missing list too
+/** What outfits are made of. */
+const pool = () => (including ? [...closet.items, ...closet.wants] : closet.items);
+const isMissing = ({ id }) => closet.wants.some((want) => want.id === id);
+/** What this tab is about. */
+const onTab = () => (tab === "outfits" ? pool() : closet[tab]);
+
 /** What has no style yet on this tab, in the order it's listed. Outfits only needs the pieces it could wear. */
-const untagged = () => grouped(closet[tab === "wants" ? "wants" : "items"]).flatMap(({ entries }) => entries)
+const untagged = () => grouped(onTab()).flatMap(({ entries }) => entries)
   .filter(({ styles, kind, color }) => !styles?.length && (tab !== "outfits" || (kindOf(kind)?.slot && color)));
 
 // Picking styles goes from one piece to the next until all have one or were skipped.
@@ -368,7 +382,7 @@ const untaggedNote = () => {
 };
 
 const drawStyles = () => {
-  $("#styles").hidden = !closet[tab === "wants" ? "wants" : "items"].length;
+  $("#styles").hidden = !onTab().length;
   pick($("#styles"), ({ dataset }) => dataset.style === (style || ""));
 };
 $("#styles").append(...[{ id: "", label: "Any" }, ...STYLES].map(({ id, label }) => {
@@ -410,8 +424,9 @@ const render = () => {
   pick($("#tabs"), ({ dataset }) => dataset.tab === tab);
   $("#groups").hidden = onOutfits;
   $("#outfits").hidden = !onOutfits;
-  $("#seasons").hidden = !onOutfits || !closet.items.length;
+  $("#seasons").hidden = !onOutfits || !pool().length;
   $("#find-colour").hidden = tab !== "wants" || !closet.items.length;
+  drawInclude();
   if (onOutfits) { renderOutfit(); return; }
   drawMainAction();
   const shown = closet[tab].filter((entry) => hasStyle(entry, style));
@@ -435,17 +450,19 @@ const MORE = 12;
 let listed = MORE; // how many outfits the ranking shows
 let ranking = { of: "", outfits: [] };
 
+let adding = null; // the work that looks for an outfit with a missing piece
 const wear = (pieces) => {
+  adding = null;
   worn = pieces ? Object.fromEntries(SLOTS.map((slot) => [slot, pieces[slot]?.id || null])) : null;
   // Let go of anything the season or style has no place for.
   for (const slot of SLOTS) if (worn?.[slot] !== kept[slot]) delete kept[slot];
 };
-const newOutfit = (hold = kept) => wear(makeOutfit(closet.items, { season, style, kept: hold, seen })?.pieces);
+const newOutfit = (hold = kept) => wear(makeOutfit(pool(), { season, style, kept: hold, seen })?.pieces);
 
 /** The highest scoring outfits with the kept pieces, and one more than is listed to tell if there are more. */
 const ranked = () => {
-  const of = JSON.stringify([closet.items, season, style, kept, listed]);
-  if (ranking.of !== of) ranking = { of, outfits: rankOutfits(closet.items, { season, style, kept, limit: listed + 1 }) };
+  const of = JSON.stringify([pool(), season, style, kept, listed]);
+  if (ranking.of !== of) ranking = { of, outfits: rankOutfits(pool(), { season, style, kept, limit: listed + 1 }) };
   return ranking.outfits;
 };
 const wearBest = () => {
@@ -459,14 +476,14 @@ const startOver = () => { seen.clear(); worn = null; listed = MORE; };
 // What is showing, looked up again in case a piece was edited or removed.
 const currentPieces = () => {
   if (!worn) return null;
-  const choices = wearable(closet.items, season, style);
+  const choices = wearable(pool(), season, style);
   choices.top = topsWith(choices, choices.mid.find(({ id }) => id === worn.mid));
   const pieces = Object.fromEntries(SLOTS.map((slot) => [slot, choices[slot].find(({ id }) => id === worn[slot]) || null]));
   return SLOTS.every((slot) => Boolean(pieces[slot]) === Boolean(worn[slot])) ? pieces : null;
 };
 
 const seasonName = () => seasonOf(season).label.toLowerCase();
-const setSeasons = (id, seasons) => { closet.items = closet.items.map((item) => (item.id === id ? { ...item, seasons } : item)); };
+const setSeasons = (id, seasons) => { for (const key of ["items", "wants"]) closet[key] = closet[key].map((item) => (item.id === id ? { ...item, seasons } : item)); };
 
 /** Takes a piece out of this season from now on, and swaps it while the rest of the outfit stays. */
 const notForSeason = (slot, item) => {
@@ -495,10 +512,19 @@ const PIN = "M8.5 4h7l-.9 5.4 3.4 3.4v1.4H6v-1.4l3.4-3.4zM12 14.2V20";
 const MINUS = "M6.5 12h11";
 const icon = (name, path) => `<svg class="icon icon-${name}" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
 
+const BAG = "M5.6 8.5h12.8l.9 9.8a2 2 0 0 1-2 2.2H6.7a2 2 0 0 1-2-2.2zM8.8 11V7.2a3.2 3.2 0 0 1 6.4 0V11";
+/** A piece's picture in an outfit, with the Missing tab's bag on it when it's still to buy. */
+const lookPhoto = (item, isNow) => {
+  const node = photo(item, isNow);
+  if (isMissing(item)) node.append(h("span", { className: "mark", innerHTML: icon("bag", BAG) }));
+  return node;
+};
+const spoken = (item) => `${fullName(item)}${isMissing(item) ? ", on your Missing list" : ""}`;
+
 /** Changes the picture on a tile. The old one stays until the new one can fade in over it. */
 const swapPhoto = (tile, item, isStill) => {
   const before = [...tile.querySelectorAll(".photo")];
-  const next = photo(item, true);
+  const next = lookPhoto(item, true);
   const clear = () => { for (const old of before) old.remove(); };
   if (isStill || !before.length) { clear(); tile.prepend(next); return; }
   next.style.opacity = 0;
@@ -516,7 +542,7 @@ const tileOf = (slot, item, { isOvershadowed, isStill }) => {
     h("button", { type: "button", className: "piece-main" }, h("span", { className: "piece-name" })),
     h("button", { type: "button", className: "badge", innerHTML: icon("pin", PIN) + icon("minus", MINUS) }));
   const [main, badge] = tile.children;
-  const of = `${item.id} ${item.image} ${item.kind}`;
+  const of = `${item.id} ${item.image} ${item.kind} ${isMissing(item)}`;
   if (tile.dataset.of !== of) { swapPhoto(main, item, isStill || !tile.isConnected); tile.dataset.of = of; }
   setText(main.querySelector(".piece-name"), item.name);
   tile.classList.toggle("is-open", picking?.slot === slot);
@@ -527,7 +553,7 @@ const tileOf = (slot, item, { isOvershadowed, isStill }) => {
   main.disabled = badge.disabled = taking && isOvershadowed;
   badge.tabIndex = taking ? -1 : 0;
   badge.setAttribute("aria-pressed", String(!taking && kept[slot] === item.id));
-  main.setAttribute("aria-label", taking ? `Not for ${seasonName()}: ${fullName(item)}` : `Change ${fullName(item)}`);
+  main.setAttribute("aria-label", taking ? `Not for ${seasonName()}: ${fullName(item)}` : `Change ${spoken(item)}`);
   badge.setAttribute("aria-label", taking ? `Not for ${seasonName()}: ${fullName(item)}` : `Keep ${fullName(item)}`);
   return tile;
 };
@@ -568,9 +594,9 @@ const drawRanking = (shown, score) => {
   const same = outfits.find((outfit) => outfit.score === score && isSame(outfit));
   const listedRows = outfits.slice(0, listed).map((outfit) => {
     const pieces = SLOTS.map((slot) => outfit.pieces[slot]).filter(Boolean);
-    const of = outfit.score + JSON.stringify(pieces.map(({ id, name, image, kind }) => [id, name, image, kind]));
-    const row = rows.get(of) || h("li", {}, h("button", { type: "button", className: "ranked", ariaLabel: `${outfit.score} out of 100: ${pieces.map(({ name }) => name).join(", ")}` },
-      h("span", { className: "ranked-score", textContent: outfit.score }), ...pieces.map((item) => photo(item))));
+    const of = outfit.score + JSON.stringify(pieces.map((item) => [item.id, item.name, item.image, item.kind, isMissing(item)]));
+    const row = rows.get(of) || h("li", {}, h("button", { type: "button", className: "ranked", ariaLabel: `${outfit.score} out of 100: ${pieces.map((item) => item.name + (isMissing(item) ? " (missing)" : "")).join(", ")}` },
+      h("span", { className: "ranked-score", textContent: outfit.score }), ...pieces.map((item) => lookPhoto(item))));
     row.firstChild.setAttribute("aria-pressed", String(outfit === same));
     row.firstChild.onclick = () => { if (outfit !== same) moveUp(outfit.pieces, row); else scrollTo({ top: 0, behavior: stillness.matches ? "instant" : "smooth" }); };
     return [of, row];
@@ -603,7 +629,7 @@ const pickTitle = (slot) => ({
 }[slot]);
 
 const optionOf = (item, note, label, onclick) => h("li", {}, h("button", { type: "button", className: "option", ariaLabel: label, onclick },
-  photo(item), h("span", { className: "option-name", textContent: item.name }), h("span", { className: "option-note", textContent: note })));
+  lookPhoto(item), h("span", { className: "option-name", textContent: item.name }), h("span", { className: "option-note", textContent: note })));
 
 const wearOption = ({ item, pieces }) => {
   const { slot } = picking;
@@ -625,10 +651,10 @@ const showBoard = () => {
 };
 
 const openPicker = (slot) => {
-  picking = { slot, ...optionsFor(closet.items, currentPieces(), slot, { season, style }) };
+  picking = { slot, ...optionsFor(pool(), currentPieces(), slot, { season, style }) };
   setText($("#picker-heading"), pickTitle(slot));
   $("#options").replaceChildren(
-    ...picking.fits.map((fit) => optionOf(fit.item, fit.score, `${fullName(fit.item)}, ${fit.score} out of 100`, () => wearOption(fit))),
+    ...picking.fits.map((fit) => optionOf(fit.item, fit.score, `${spoken(fit.item)}, ${fit.score} out of 100`, () => wearOption(fit))),
     ...picking.others.map(({ item, why }) => {
       const note = WHY[why] || `Not for ${seasonName()}`;
       const option = optionOf(item, note, `Edit ${fullName(item)}: ${note}`, () => openEntry(item));
@@ -700,12 +726,12 @@ const colourTile = (color) => { const tile = h("span", { className: "colour" });
 /** The one swap that helps this outfit most, when there is one. */
 const drawSwap = (pieces) => {
   const button = $("#swap");
-  const swap = taking ? null : bestSwap(closet.items, pieces, { season, style, kept });
+  const swap = taking ? null : bestSwap(pool(), pieces, { season, style, kept });
   const wasHidden = button.hidden;
   button.hidden = !swap;
   if (!swap) return;
   const { slot, item, gain } = swap;
-  const of = JSON.stringify([item, pieces[slot].name, gain]);
+  const of = JSON.stringify([item, pieces[slot].name, gain, isMissing(item)]);
   button.onclick = () => {
     wear(swap.pieces);
     seen.add(keyOf(swap.pieces));
@@ -714,7 +740,7 @@ const drawSwap = (pieces) => {
   };
   if (button.dataset.of !== of) {
     button.dataset.of = of;
-    button.replaceChildren(...tip(photo(item), `Try ${item.name}`, `${gain} points better than ${pieces[slot].name}`));
+    button.replaceChildren(...tip(lookPhoto(item), `Try ${item.name}`, `${gain} points better than ${pieces[slot].name}${isMissing(item) ? ", on your Missing list" : ""}`));
     if (!wasHidden) for (const child of button.children) animate(child, { opacity: 0 });
   }
   if (wasHidden) animate(button, { opacity: 0, transform: "translateY(8px)" });
@@ -821,6 +847,62 @@ $("#seasons").append(...SEASONS.map(({ id, label }) => {
 }));
 $("#take-out").addEventListener("click", () => { setTaking(!taking); render(); });
 
+/* ---------- with what's still to buy ---------- */
+
+/** Finds the best outfit that has something from the Missing list in it, around what is kept. */
+function* bestWithMissing() {
+  const fits = wearable(closet.wants, season, style);
+  let best = null;
+  for (const slot of SLOTS.filter((one) => !kept[one])) {
+    for (const want of fits[slot]) {
+      const [look] = rankOutfits(pool(), { season, style, kept: { ...kept, [slot]: want.id }, limit: 1 });
+      if (look?.pieces[slot]?.id === want.id && look.score > (best?.score || 0)) best = look;
+      yield;
+    }
+  }
+  return best;
+}
+$("#include").addEventListener("click", () => {
+  including = !including;
+  setTaking(false);
+  seen.clear();
+  listed = MORE;
+  drawInclude();
+  if (!including) {
+    for (const slot of SLOTS) if (kept[slot] && isMissing({ id: kept[slot] })) delete kept[slot];
+    render(); // the outfit stays if it's all owned
+    return;
+  }
+  // Shows what it adds straight away, unless another outfit was picked by then.
+  const work = bestWithMissing();
+  adding = work;
+  bitByBit(work, () => adding === work && including, (look) => {
+    if (look) { wear(look.pieces); seen.add(keyOf(look.pieces)); }
+    render();
+  });
+});
+const drawInclude = () => {
+  const button = $("#include");
+  button.hidden = tab !== "outfits" || !closet.wants.length;
+  if (button.hidden) return;
+  button.setAttribute("aria-checked", String(including));
+  const fits = wearable(closet.wants, season, style);
+  const count = SLOTS.reduce((sum, slot) => sum + fits[slot].length, 0);
+  setText($("#include-count"), count ? String(count) : style ? "None match" : `None for ${seasonName()}`);
+};
+/** What of this outfit is still to buy: each opens its shop, or its Edit sheet when it has no link yet. */
+const drawToBuy = (pieces) => {
+  const line = $("#to-buy");
+  const wanted = SLOTS.map((slot) => pieces[slot]).filter((item) => item && isMissing(item));
+  const of = JSON.stringify(wanted);
+  line.hidden = !including || !closet.wants.length;
+  if (line.dataset.of === of) return;
+  line.dataset.of = of;
+  line.replaceChildren(...(wanted.length ? ["To buy: ", ...wanted.flatMap((item, index) => [index ? ", " : "", item.link
+    ? shopAnchor(item.link, { textContent: item.name, title: shopOf(item.link), ariaLabel: `Shop for ${fullName(item)} at ${shopOf(item.link)}` })
+    : h("button", { type: "button", textContent: item.name, ariaLabel: `Edit ${fullName(item)}, which has no link yet`, onclick: () => openEntry(item) })])] : ["You own all of this."]));
+};
+
 /** Another good outfit, picked with some chance, around what is kept. */
 const shuffle = () => {
   const before = JSON.stringify(worn);
@@ -832,11 +914,11 @@ const shuffle = () => {
 
 const renderOutfit = () => {
   pick($("#seasons"), ({ dataset }) => dataset.season === season);
-  const { must, nice } = gaps(closet.items, season, style);
+  const { must, nice } = gaps(pool(), season, style);
   const where = style ? ` in ${styleOf(style).label}` : "";
 
   // Things that can't be used yet, each a button that opens it.
-  const unready = closet.items.filter((item) => !kindOf(item.kind) || (kindOf(item.kind).slot && (!item.color || !seasonsOf(item).length)));
+  const unready = pool().filter((item) => !kindOf(item.kind) || (kindOf(item.kind).slot && (!item.color || !seasonsOf(item).length)));
   $("#notes").replaceChildren(...[
     unready.length ? h("p", { className: "note" }, "To use these, add a type, colour or season: ",
       ...unready.map((item) => h("button", { type: "button", textContent: fullName(item), onclick: () => openEntry(item) }))) : null,
@@ -873,6 +955,7 @@ const renderOutfit = () => {
   setText($("#take-out"), taking ? "Cancel" : `Not for ${seasonName()}`);
   setText($("#verdict"), verdict(score));
   setText($("#score"), `${score} out of 100`);
+  drawToBuy(pieces);
   drawRecipe(pieces);
   setText($("#reason"), explain(pieces, style));
   drawSwap(pieces);
@@ -1075,8 +1158,15 @@ nameInput.addEventListener("keydown", (event) => {
   openFold("kind");
 });
 
+const drawLink = () => {
+  const link = shopLink(linkInput.value);
+  $("#link-open").hidden = !link;
+  if (link) Object.assign($("#link-open"), { href: link, ariaLabel: `Open ${shopOf(link)}` });
+};
+linkInput.addEventListener("input", () => { showMessage(""); drawLink(); });
+
 /** What would be lost by closing, as text to compare. */
-const filledIn = () => JSON.stringify([nameInput.value, brandInput.value, editing.image, editing.preview, editing.kind, editing.color, editing.styles, editing.seasons]);
+const filledIn = () => JSON.stringify([nameInput.value, brandInput.value, linkInput.value, editing.image, editing.preview, editing.kind, editing.color, editing.styles, editing.seasons]);
 
 const openSheet = () => showSheet(dialog);
 
@@ -1109,6 +1199,10 @@ const openEntry = (entry = null, { tagging = false, idea = null } = {}) => {
   $("#item-skip").hidden = !tagging;
   nameInput.value = (entry || idea)?.name || "";
   brandInput.value = entry?.brand || "";
+  // Only for what's still to buy, and it stays with a piece that had one.
+  linkInput.value = entry?.link || "";
+  $("#link-row").hidden = !entry?.link && (entry ? listOf(entry) : editing.key) !== "wants";
+  drawLink();
   showMessage("");
   drawPicture();
   drawChoices();
@@ -1384,6 +1478,15 @@ $("#tint-cancel").addEventListener("click", () => { stopTint(); $("#tint-start")
 $("#tint-done").addEventListener("click", () => finishTint().then(() => $("#tint-start").focus()).catch(() => showMessage(UNCOLOURED)));
 
 // ⌘V works anywhere on the page, whether or not the Add window is open.
+/** A copied link: where a missing piece is sold, or a try at pasting its picture. */
+const useLink = (text) => {
+  if (!dialog.open) openEntry();
+  const link = shopLink(text);
+  if (!link || $("#link-row").hidden || isPictureLink(link)) { showMessage(LINK_HELP); return; }
+  linkInput.value = link;
+  drawLink();
+  showMessage(editing.image || editing.preview ? "Link added." : "Link added. For the picture, copy the picture itself.", "good");
+};
 document.addEventListener("paste", (event) => {
   if (!closet || app.hidden) return;
   const picture = [...event.clipboardData.files].find((file) => file.type.startsWith("image/"));
@@ -1391,10 +1494,9 @@ document.addEventListener("paste", (event) => {
   if (picture) {
     event.preventDefault();
     usePicture(picture);
-  } else if (/^https?:\/\/\S+$/.test(text)) {
+  } else if (event.target !== linkInput && /^https?:\/\/\S+$/.test(text)) {
     event.preventDefault();
-    if (!dialog.open) openEntry();
-    showMessage(LINK_HELP);
+    useLink(text);
   }
 });
 
@@ -1405,10 +1507,8 @@ $("#paste-button").addEventListener("click", async () => {
     for (const item of await navigator.clipboard.read()) {
       const type = item.types.find((name) => name.startsWith("image/"));
       if (type) { await usePicture(await item.getType(type)); return; }
-      if (item.types.includes("text/plain") && /^https?:\/\/\S+$/.test((await (await item.getType("text/plain")).text()).trim())) {
-        showMessage(LINK_HELP);
-        return;
-      }
+      const text = item.types.includes("text/plain") ? (await (await item.getType("text/plain")).text()).trim() : "";
+      if (/^https?:\/\/\S+$/.test(text)) { useLink(text); return; }
     }
     showMessage(NO_PICTURE);
   } catch {
@@ -1428,6 +1528,8 @@ $("#item-form").addEventListener("submit", async (event) => {
   if (!name) { showMessage("Give it a name."); return; }
   if (!editing.kind) { showMessage("Pick what it is."); openFold("kind"); return; }
   if (editing.tagging && !editing.styles.length) { showMessage("Pick a style, or skip it."); return; }
+  const link = shopLink(linkInput.value);
+  if (linkInput.value.trim() && !link) { showMessage("That link doesn’t look right. Copy it from the shop’s page."); linkInput.focus(); return; }
   const brand = findBrand(brandInput.value)?.label || brandInput.value.trim() || null;
   const current = editing;
   const button = $("#item-save");
@@ -1440,7 +1542,7 @@ $("#item-form").addEventListener("submit", async (event) => {
       current.image = (await request("closet/images", { method: "POST", body: current.picture })).image;
       current.picture = null;
     }
-    const next = { id: current.entry?.id || crypto.randomUUID(), name, image: current.image, kind: current.kind, color: current.color, brand, styles: current.styles, seasons: current.seasons };
+    const next = { id: current.entry?.id || crypto.randomUUID(), name, image: current.image, kind: current.kind, color: current.color, brand, styles: current.styles, seasons: current.seasons, link };
     const key = current.entry ? listOf(current.entry) : current.key;
     if (current.entry && key) closet[key] = closet[key].map((entry) => (entry.id === next.id ? next : entry));
     else closet[key || current.key].unshift(next);

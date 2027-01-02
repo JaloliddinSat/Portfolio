@@ -24,6 +24,11 @@ export const imageType = (buffer) => {
   return null;
 };
 
+// Only web addresses, since the page makes a link of it.
+const isLink = (value) => {
+  if (typeof value !== "string" || value.length > 2000 || !/^https?:\/\//i.test(value)) return false;
+  try { return Boolean(new URL(value)); } catch { return false; }
+};
 const isIdList = (list) => Array.isArray(list) && list.length <= 10 && list.every((id) => typeof id === "string" && /^[a-z]{1,20}$/.test(id));
 
 const cleanList = (list, label, ids) => {
@@ -51,7 +56,10 @@ const cleanList = (list, label, ids) => {
     // When it's worn, as short ids. Null means nobody has picked, so the page goes by its type.
     const seasons = entry.seasons ?? null;
     if (seasons !== null && !isIdList(seasons)) fail(`The seasons of ${name} are not valid.`);
-    return { id: entry.id, name, image, kind, color, brand: brand && brand.trim(), styles: [...new Set(styles)], seasons: seasons && [...new Set(seasons)] };
+    // Where it's sold.
+    const link = entry.link ?? null;
+    if (link !== null && !isLink(link)) fail(`The link of ${name} is not valid.`);
+    return { id: entry.id, name, image, kind, color, brand: brand && brand.trim(), styles: [...new Set(styles)], seasons: seasons && [...new Set(seasons)], link };
   });
 };
 

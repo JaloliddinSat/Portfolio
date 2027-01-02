@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 
-const load = (path) => import(`${pathToFileURL(`${process.cwd()}/closet/${path}`)}?v=21`);
+const load = (path) => import(`${pathToFileURL(`${process.cwd()}/closet/${path}`)}?v=22`);
 const { colourCalled, colourName, hueHex, read } = await load('colour.mjs');
 const { KINDS, kindOf } = await load('kinds.mjs');
 const { GREAT, LOUD, SEASONS, SLOTS, STYLES, explain, gaps, keyOf, loudness, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, topsWith, wearable } = await load('outfits.mjs');

@@ -160,6 +160,9 @@ admin sign-in. Each is a name and a pasted picture.
 - Each piece can have the seasons it's worn in, saved as `seasons`. Until someone
   picks, it is `null` and the page goes by the type. An empty list keeps it out of
   outfits. "Not for winter" under an outfit takes one piece out of that season.
+- A piece on the Missing list can have the page it's sold on, saved as `link`. Its card then
+  has a "Shop" button. `closet/link.mjs` finds the address in what was pasted, and the
+  server only takes `http` and `https`. It stays with the piece after "Got it".
 - "Crop" on a picture opens the crop box (`closet/crop.mjs`). A picture pasted just
   now is cut from the full-size original; a saved one from its saved copy, since the
   original isn't kept. The colour is worked out again unless it was changed by hand.
@@ -325,6 +328,11 @@ turns with the pieces. Above 60,000 possible outfits, only the best unfinished o
 get the next piece; that gave the same list as scoring everything on random closets
 of up to 78 pieces. Picking a season or style shows the best outfit first, and
 picking one from the list moves it up.
+
+"Include missing clothes" adds the Missing list to what outfits are made of (`pool` in
+`closet/closet.js`). Turning it on shows the best outfit with a missing piece in it. Those
+pieces have a bag on them, and a line under the outfit links to their shops. It's off each
+time the page opens, so that by default outfits only use what's owned.
 
 ### What it suggests
 

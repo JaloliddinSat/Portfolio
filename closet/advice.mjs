@@ -3,9 +3,9 @@
 // open up the most outfits.
 // It all comes from the same score as the outfits themselves.
 
-import { colourCalled, colourName, read } from "./colour.mjs?v=21";
-import { kindOf } from "./kinds.mjs?v=21";
-import { GREAT, LOUD, SEASONS, SLOTS, gaps, hasStyle, isAlike, keyOf, loudness, overshadows, prepare, scoreOutfit, seasonsOf, slotOf, startsOf, topsWith, wearable } from "./outfits.mjs?v=21";
+import { colourCalled, colourName, read } from "./colour.mjs?v=22";
+import { kindOf } from "./kinds.mjs?v=22";
+import { GREAT, LOUD, SEASONS, SLOTS, gaps, hasStyle, isAlike, keyOf, loudness, overshadows, prepare, scoreOutfit, seasonsOf, slotOf, startsOf, topsWith, wearable } from "./outfits.mjs?v=22";
 
 /* ---------- the colour wheel ---------- */
 

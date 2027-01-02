@@ -25,9 +25,9 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/closet/closet.css?v=21" />
-    <script type="module" src="/closet/theme.mjs?v=21"></script>
-    <script type="module" src="/closet/closet.js?v=21"></script>
+    <link rel="stylesheet" href="/closet/closet.css?v=22" />
+    <script type="module" src="/closet/theme.mjs?v=22"></script>
+    <script type="module" src="/closet/closet.js?v=22"></script>
   </head>
   <body>
     <main class="auth-shell" id="auth-shell">
@@ -79,6 +79,7 @@
           <span class="colour" aria-hidden="true"></span>
           <span class="tip-text"><span>Find the best colour</span><span>For pants or anything else you want to buy</span></span>
         </button>
+        <button class="switch" type="button" role="switch" id="include" aria-checked="false" hidden><span>Include missing clothes <span id="include-count"></span></span><span class="track" aria-hidden="true"></span></button>
         <p class="empty" id="empty" hidden></p>
         <div id="groups"></div>
         <section id="outfits" aria-label="Outfits" hidden>
@@ -90,6 +91,7 @@
                 <p id="board-hint"></p>
                 <button class="quiet" type="button" id="take-out"></button>
               </div>
+              <p id="to-buy" hidden></p>
               <div class="match">
                 <div class="verdict" aria-live="polite">
                   <h2><button type="button" id="recipe-toggle" aria-expanded="false" aria-controls="recipe-fold"><span id="verdict"></span> <span id="score"></span><svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4 4 4-4" /></svg></button></h2>
@@ -199,6 +201,7 @@
               <div class="brands" id="item-brands" role="group" aria-label="Brands"></div>
               <p class="hint" id="brand-hint" hidden>No logo for this one, so its name will show instead.</p>
             </div></div>
+            <div class="row" id="link-row"><label for="item-link">Link</label><input id="item-link" inputmode="url" placeholder="Paste the shop’s page" enterkeyhint="done" autocapitalize="off" autocorrect="off" spellcheck="false" /><a id="link-open" target="_blank" rel="noopener noreferrer" hidden>Open</a></div>
           </div>
           <p class="label" id="styles-label">Style <span>Pick any that fit</span></p>
           <div class="picks" id="item-styles" role="group" aria-labelledby="styles-label"></div>
