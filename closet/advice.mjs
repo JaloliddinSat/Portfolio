@@ -3,9 +3,9 @@
 // open up the most outfits.
 // It all comes from the same score as the outfits themselves.
 
-import { colourCalled, colourName, read } from "./colour.mjs?v=23";
-import { kindOf } from "./kinds.mjs?v=23";
-import { GREAT, LOUD, SEASONS, SLOTS, gaps, hasStyle, isAlike, keyOf, loudness, overshadows, prepare, scoreOutfit, seasonsOf, slotOf, startsOf, topsWith, wearable } from "./outfits.mjs?v=23";
+import { colourCalled, colourName, read } from "./colour.mjs?v=24";
+import { kindOf } from "./kinds.mjs?v=24";
+import { GREAT, LOUD, SEASONS, SLOTS, gaps, hasStyle, isAlike, keyOf, loudness, overshadows, prepare, scoreOutfit, seasonsOf, slotOf, startsOf, topsWith, wearable } from "./outfits.mjs?v=24";
 
 /* ---------- the colour wheel ---------- */
 
@@ -214,7 +214,7 @@ export const typesToCompare = (style = null) => {
  * Every colour a type is easy to find in, by how many different great outfits it would make
  * with what's owned over the whole year: { kind, color, name, count, best, like, want }, the
  * most first. `best` is the best of those outfits, `like` a piece owned for the same place in
- * about that colour, and `want` one on the Missing list. A generator, like `worthAdding`.
+ * about that colour, and `want` one for it on the Missing list. A generator, like `worthAdding`.
  */
 export function* bestColours(items, wants, kind, style = null) {
   const { slot } = kindOf(kind);
@@ -225,6 +225,11 @@ export function* bestColours(items, wants, kind, style = null) {
   for (const color of [...halves.map((item) => item.color), ...[...SHOPS[kind], ...(MORE_COLOURS[kind] || [])].map(colourCalled)]) {
     if (!colours.some((other) => isAlike(other, color))) colours.push(color);
   }
+  // Shorts don't stand in for anything longer, nor the other way round.
+  const closest = (list, color) => {
+    const alike = list.filter((item) => slotOf(item) === slot && (item.kind === kind || ![item.kind, kind].includes("shorts"))).filter(isLike(color));
+    return alike.find((item) => item.kind === kind) || alike[0] || null;
+  };
   const rated = [];
   for (const color of colours) {
     const piece = { id: "idea", kind, color, styles: style ? [style] : [], seasons: null };
@@ -234,12 +239,9 @@ export function* bestColours(items, wants, kind, style = null) {
       outfitsWith(items, piece, { season, style }, result);
       yield;
     }
-    // Shorts don't stand in for anything longer, nor the other way round.
-    const alike = items.filter((item) => slotOf(item) === slot && (item.kind === kind || ![item.kind, kind].includes("shorts"))).filter(isLike(color));
     rated.push({
       kind, color, name: colourName(color), count: result.count, total: result.total, best: result.best?.pieces || null,
-      like: alike.find((item) => item.kind === kind) || alike[0] || null,
-      want: wants.filter((item) => item.kind === kind).find(isLike(color)) || null,
+      like: closest(items, color), want: closest(wants, color),
     });
   }
   return rated.sort(mostFirst);

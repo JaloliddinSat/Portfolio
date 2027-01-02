@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 
-const load = (path) => import(`${pathToFileURL(`${process.cwd()}/closet/${path}`)}?v=23`);
+const load = (path) => import(`${pathToFileURL(`${process.cwd()}/closet/${path}`)}?v=24`);
 const { colourCalled, colourName, hueHex, read } = await load('colour.mjs');
 const { KINDS, kindOf } = await load('kinds.mjs');
 const { GREAT, LOUD, SEASONS, SLOTS, STYLES, explain, gaps, keyOf, loudness, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, topsWith, wearable } = await load('outfits.mjs');
@@ -200,6 +200,15 @@ assert.deepEqual(typesToCompare('formal'), ['pants', 'shirt', 'blazer', 'coat', 
   assert.equal(row('black').like.kind, 'jeans');
   assert.equal(row('olive').want, wanted);
   assert.equal(row('grey').like || row('grey').want, null);
+  // On the Missing list too, jeans take up a colour of pants, and the same type goes first
+  const jeans = piece('jeans', 'grey');
+  const wants = finish(bestColours(closet, [jeans, piece('shorts', 'navy'), piece('jeans', 'olive'), wanted], 'pants'));
+  assert.equal(wants.find(({ name }) => name === 'grey').want, jeans);
+  assert.equal(wants.find(({ name }) => name === 'olive').want, wanted);
+  assert.equal(wants.find(({ name }) => name === 'navy').want, null);
+  // and the numbers stay those of what's owned
+  const counts = (rows) => rows.map(({ name, count }) => `${name} ${count}`);
+  assert.deepEqual(counts(wants), counts(finish(bestColours(closet, [], 'pants'))));
 }
 // The other half of a suit is offered in the same cloth here too
 assert.equal(finish(bestColours(halfSuit, [], 'pants', 'formal'))[0].color, colourCalled('dark grey'));

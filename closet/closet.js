@@ -1,11 +1,11 @@
-import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=23";
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=23";
-import { COLOURS, clothesColour, colourName, hueHex, read, readPicture } from "./colour.mjs?v=23";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=23";
-import { recolour, study, whiten } from "./recolour.mjs?v=23";
-import { isPictureLink, shopLink, shopOf } from "./link.mjs?v=23";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=23";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=23";
+import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=24";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=24";
+import { COLOURS, clothesColour, colourName, hueHex, read, readPicture } from "./colour.mjs?v=24";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=24";
+import { recolour, study, whiten } from "./recolour.mjs?v=24";
+import { isPictureLink, shopLink, shopOf } from "./link.mjs?v=24";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=24";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=24";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -792,24 +792,27 @@ const colourOf = (kind, color) => {
 const colourRow = ({ kind, color, name, count, best, like, want }) => {
   const piece = `${name} ${kindOf(kind).label.toLowerCase()}`;
   const outfits = `${count} great ${count === 1 ? "outfit" : "outfits"}`;
-  const notes = [like && `close to your ${like.name}`, want && "on your Missing list"].filter(Boolean).join(", ");
+  const isSame = want?.kind === kind; // and not, say, jeans in that colour
+  const notes = [like && `close to your ${like.name}`, want && (isSame ? "on your Missing list" : `close to ${want.name} on your Missing list`)].filter(Boolean).join(", ");
   const note = notes && capital(notes);
   // The piece that's about the same, or else what shows of the best outfit. A shirt under a sweater doesn't.
-  const beside = like ? [like] : [...(kindOf(kind).slot === "mid" ? [] : [best.mid || best.top]), best.bottom, best.shoes].filter((item) => item && item.id !== "idea");
+  const has = like || want;
+  const beside = has ? [has] : [...(kindOf(kind).slot === "mid" ? [] : [best.mid || best.top]), best.bottom, best.shoes].filter((item) => item && item.id !== "idea");
   return h("li", {}, h("button", {
-    type: "button", className: "tip", ariaLabel: [capital(piece), outfits, note, beside.length && !like ? `best with ${inWords(beside.map((item) => item.name))}` : ""].filter(Boolean).join(", "),
-    onclick: () => (want ? openEntry(want) : openEntry(null, { idea: { name: capital(piece), kind, color } })),
+    type: "button", className: "tip", ariaLabel: [capital(piece), outfits, note, beside.length && !has ? `best with ${inWords(beside.map((item) => item.name))}` : ""].filter(Boolean).join(", "),
+    onclick: () => (isSame ? openEntry(want) : openEntry(null, { idea: { name: capital(piece), kind, color } })),
   }, colourOf(kind, color), h("span", { className: "tip-text" }, ...[capital(name), outfits, note].filter(Boolean).map((text) => h("span", { textContent: text }))),
-  h("span", { className: "beside" }, ...beside.map((item) => photo(item)))));
+  h("span", { className: "beside" }, ...beside.map((item) => lookPhoto(item)))));
 };
 const drawColours = (found) => {
   const good = found.filter(({ count }) => count);
   const none = found.filter(({ count }) => !count).map(({ name }) => name);
-  const [fresh, owned] = [good.filter(({ like }) => !like), good.filter(({ like }) => like)];
+  const isNew = ({ like, want }) => !like && !want;
+  const fresh = good.filter(isNew);
   setText($("#colours-about"), fresh.length ? "The colours that make the most great outfits with the clothes you own. Tap one to save it to Missing."
-    : good.length ? "You already have every colour that makes a great outfit here."
+    : good.length ? "You have, or want to buy, every colour that makes a great outfit here."
     : "Your clothes don’t make a great outfit with any of these yet. Add a few more first.");
-  $("#colours-list").replaceChildren(...[["New for you", fresh], ["You already have", owned]].filter(([, rows]) => rows.length)
+  $("#colours-list").replaceChildren(...[["New for you", fresh], ["You have or want to buy", good.filter((row) => !isNew(row))]].filter(([, rows]) => rows.length)
     .map(([title, rows]) => h("section", {}, h("h3", { textContent: title }), h("ul", {}, ...rows.map(colourRow)))));
   setText($("#colours-none"), good.length && none.length ? `No great outfits with ${inWords(none, "disjunction")}.` : "");
   $("#colours-found").scrollTop = 0;
