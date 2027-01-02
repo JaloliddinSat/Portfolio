@@ -7,8 +7,9 @@
 - `ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET` encrypted secrets
 - an R2 bucket binding named `RESUMES`
 
-Uploaded PDFs are stored at `resume/resume.pdf` in R2. The public résumé route serves
-that object when available and falls back to the checked-in PDF.
+Uploaded PDFs are stored at `resume/resume.pdf` in R2. The public résumé address,
+`/resume`, serves that object when available and falls back to the checked-in PDF.
+The older `/resume/resume.pdf` address serves the same file.
 
 The signed-in admin page also controls Floating ASCII site-wide. The setting is
 stored in `settings/site.json` in the existing R2 bucket and defaults to off.

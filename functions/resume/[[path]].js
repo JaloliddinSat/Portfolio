@@ -1,10 +1,13 @@
 const RESUME_KEY = "resume/resume.pdf";
+// /resume is the address to share. The full file path came first and is still out
+// there in links, so it keeps working.
+const RESUME_PATHS = new Set(["/resume", "/resume/", "/resume/resume.pdf"]);
 
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
 
-  if (url.pathname !== "/resume/resume.pdf") {
+  if (!RESUME_PATHS.has(url.pathname)) {
     return env.ASSETS.fetch(request);
   }
 
@@ -27,7 +30,10 @@ export async function onRequest(context) {
       headers.set("Accept-Ranges", "bytes");
       headers.set("Cache-Control", "public, max-age=0, must-revalidate");
 
-      if (object.range) {
+      // R2 reports a range even when the browser asked for the whole file.
+      const partial = Boolean(object.range) && request.headers.has("Range");
+
+      if (partial) {
         const offset = object.range.offset || 0;
         const length = object.range.length || object.size;
         headers.set("Content-Range", `bytes ${offset}-${offset + length - 1}/${object.size}`);
@@ -37,7 +43,7 @@ export async function onRequest(context) {
       }
 
       return new Response(request.method === "HEAD" ? null : object.body, {
-        status: object.range ? 206 : 200,
+        status: partial ? 206 : 200,
         headers,
       });
     }

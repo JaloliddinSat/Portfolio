@@ -55,7 +55,7 @@ const updatePublishedFile = (resume, justUploaded = false) => {
     : "Review the PDF currently shown on your portfolio.";
   currentFileDate.textContent = resume ? formatDate(resume.uploadedAt) : "";
   viewResumeButton.textContent = justUploaded ? "View uploaded résumé" : "View current résumé";
-  viewResumeButton.href = `/resume/resume.pdf?v=${Date.now()}`;
+  viewResumeButton.href = `/resume?v=${Date.now()}`;
 };
 
 const request = async (path, options = {}) => {
