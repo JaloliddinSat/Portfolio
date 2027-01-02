@@ -1,11 +1,11 @@
-import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=25";
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=25";
-import { COLOURS, clothesColour, colourName, hueHex, read, readPicture } from "./colour.mjs?v=25";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=25";
-import { recolour, study, whiten } from "./recolour.mjs?v=25";
-import { isPictureLink, shopLink, shopOf } from "./link.mjs?v=25";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=25";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=25";
+import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=26";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=26";
+import { COLOURS, clothesColour, colourName, hueHex, read, readPicture } from "./colour.mjs?v=26";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=26";
+import { recolour, study, whiten } from "./recolour.mjs?v=26";
+import { isPictureLink, shopLink, shopOf } from "./link.mjs?v=26";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=26";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=26";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -808,7 +808,7 @@ const colourRow = ({ kind, color, name, count, best, like, want }) => {
   const has = like || want;
   const beside = has ? [has] : [...(kindOf(kind).slot === "mid" ? [] : [best.mid || best.top]), best.bottom, best.shoes].filter((item) => item && item.id !== "idea");
   return h("li", {}, h("button", {
-    type: "button", className: "tip", ariaLabel: [capital(piece), outfits, note, beside.length && !has ? `best with ${inWords(beside.map((item) => item.name))}` : ""].filter(Boolean).join(", "),
+    type: "button", className: "tip", ariaLabel: [capital(piece), outfits, note, beside.length && !has ? `best with ${inWords(beside.map((item) => item.name + (isMissing(item) ? " (missing)" : "")))}` : ""].filter(Boolean).join(", "),
     onclick: () => (isSame ? openEntry(want) : openEntry(null, { idea: { name: capital(piece), kind, color } })),
   }, colourOf(kind, color), h("span", { className: "tip-text" }, ...[capital(name), outfits, note].filter(Boolean).map((text) => h("span", { textContent: text }))),
   h("span", { className: "beside" }, ...beside.map((item) => lookPhoto(item)))));
@@ -818,7 +818,7 @@ const drawColours = (found) => {
   const none = found.filter(({ count }) => !count).map(({ name }) => name);
   const isNew = ({ like, want }) => !like && !want;
   const fresh = good.filter(isNew);
-  setText($("#colours-about"), fresh.length ? "The colours that make the most great outfits with the clothes you own. Tap one to save it to Missing."
+  setText($("#colours-about"), fresh.length ? "Ranked by great outfits with your clothes and Missing list. Tap one to save it to Missing."
     : good.length ? "You have, or want to buy, every colour that makes a great outfit here."
     : "Your clothes don’t make a great outfit with any of these yet. Add a few more first.");
   $("#colours-list").replaceChildren(...[["New for you", fresh], ["You have or want to buy", good.filter((row) => !isNew(row))]].filter(([, rows]) => rows.length)
@@ -865,7 +865,7 @@ const saveNotes = () => { clearTimeout(noteTimer); save(); };
 
 const drawTips = () => {
   $("#tips").hidden = tab !== "wants";
-  $("#find-colour").hidden = !closet.items.length;
+  $("#find-colour").hidden = !closet.items.length && !closet.wants.length;
   const noted = KINDS.filter(({ id }) => closet.notes[id]).map(({ label }) => label);
   setText($("#shopping-what"), !noted.length ? "What to look for in each type" : noted.length < 4 ? inWords(noted) : inWords([...noted.slice(0, 2), `${noted.length - 2} more`]));
 };

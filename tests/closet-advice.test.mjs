@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 
-const load = (path) => import(`${pathToFileURL(`${process.cwd()}/closet/${path}`)}?v=25`);
+const load = (path) => import(`${pathToFileURL(`${process.cwd()}/closet/${path}`)}?v=26`);
 const { colourCalled, colourName, hueHex, read } = await load('colour.mjs');
 const { KINDS, kindOf } = await load('kinds.mjs');
 const { GREAT, LOUD, SEASONS, SLOTS, STYLES, explain, gaps, keyOf, loudness, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, topsWith, wearable } = await load('outfits.mjs');
@@ -206,9 +206,16 @@ assert.deepEqual(typesToCompare('formal'), ['pants', 'shirt', 'blazer', 'coat', 
   assert.equal(wants.find(({ name }) => name === 'grey').want, jeans);
   assert.equal(wants.find(({ name }) => name === 'olive').want, wanted);
   assert.equal(wants.find(({ name }) => name === 'navy').want, null);
-  // and the numbers stay those of what's owned
+  // Outfits are made of both lists
   const counts = (rows) => rows.map(({ name, count }) => `${name} ${count}`);
-  assert.deepEqual(counts(wants), counts(finish(bestColours(closet, [], 'pants'))));
+  const dressed = ['business'];
+  const own = [piece('shirt', 'white', dressed), piece('dressshoes', 'brown', dressed)];
+  const toBuy = [piece('pants', 'navy', dressed), piece('pants', 'grey', dressed)];
+  const sweaters = (...lists) => finish(bestColours(...lists, 'sweater', 'business'));
+  assert.ok(sweaters(own, []).every(({ count }) => count === 0));
+  const both = sweaters(own, toBuy);
+  assert.ok(both[0].count > 0 && toBuy.includes(both[0].best.bottom));
+  assert.deepEqual(counts(both), counts(sweaters([...own, ...toBuy], [])));
 }
 // The other half of a suit is offered in the same cloth here too
 assert.equal(finish(bestColours(halfSuit, [], 'pants', 'formal'))[0].color, colourCalled('dark grey'));

@@ -9,8 +9,8 @@
 //  - Near misses, like navy with black, look like a mistake.
 //  - The dressier the style, the less strong colour. Business formal is a dark
 //    blazer with matching pants, a light shirt and dark shoes.
-import { colourName, distance, hueGap, read } from "./colour.mjs?v=25";
-import { kindOf } from "./kinds.mjs?v=25";
+import { colourName, distance, hueGap, read } from "./colour.mjs?v=26";
+import { kindOf } from "./kinds.mjs?v=26";
 
 // From the outside in, then down.
 export const SLOTS = ["outer", "mid", "top", "bottom", "shoes"];

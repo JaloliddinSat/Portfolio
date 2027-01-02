@@ -366,7 +366,8 @@ time the page opens, so that by default outfits only use what's owned.
   over every season the type is worn in, in the picked style, and shows the best of them.
   Colours that something owned or on the Missing list already has about are listed apart,
   under "You have or want to buy", with that piece beside them. The rest are "New for you",
-  so the first is the best buy. The counts only use what's owned.
+  so the first is the best buy. The outfits can use the Missing list as well, whatever the
+  switch on Outfits says, and those pieces have the bag on them.
   `MORE_COLOURS` adds to `SHOPS` here.
 
 It only knows colour, type, style and season, not fit, fabric or patterns.

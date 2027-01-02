@@ -3,9 +3,9 @@
 // open up the most outfits.
 // It all comes from the same score as the outfits themselves.
 
-import { colourCalled, colourName, read } from "./colour.mjs?v=25";
-import { kindOf } from "./kinds.mjs?v=25";
-import { GREAT, LOUD, SEASONS, SLOTS, gaps, hasStyle, isAlike, keyOf, loudness, overshadows, prepare, scoreOutfit, seasonsOf, slotOf, startsOf, topsWith, wearable } from "./outfits.mjs?v=25";
+import { colourCalled, colourName, read } from "./colour.mjs?v=26";
+import { kindOf } from "./kinds.mjs?v=26";
+import { GREAT, LOUD, SEASONS, SLOTS, gaps, hasStyle, isAlike, keyOf, loudness, overshadows, prepare, scoreOutfit, seasonsOf, slotOf, startsOf, topsWith, wearable } from "./outfits.mjs?v=26";
 
 /* ---------- the colour wheel ---------- */
 
@@ -212,15 +212,16 @@ export const typesToCompare = (style = null) => {
 
 /**
  * Every colour a type is easy to find in, by how many different great outfits it would make
- * with what's owned over the whole year: { kind, color, name, count, best, like, want }, the
+ * over the whole year with what's owned and on the Missing list: { kind, color, name, count, best, like, want }, the
  * most first. `best` is the best of those outfits, `like` a piece owned for the same place in
  * about that colour, and `want` one for it on the Missing list. A generator, like `worthAdding`.
  */
 export function* bestColours(items, wants, kind, style = null) {
   const { slot } = kindOf(kind);
+  const all = [...items, ...wants];
   const isLike = (color) => (item) => item.color && isAlike(item.color, color) && hasStyle(item, style);
   // A suit needs the very same cloth as its other half.
-  const halves = style !== "formal" ? [] : items.filter((item) => item.color && hasStyle(item, style) && item.kind === { pants: "blazer", blazer: "pants" }[kind]);
+  const halves = style !== "formal" ? [] : all.filter((item) => item.color && hasStyle(item, style) && item.kind === { pants: "blazer", blazer: "pants" }[kind]);
   const colours = [];
   for (const color of [...halves.map((item) => item.color), ...[...SHOPS[kind], ...(MORE_COLOURS[kind] || [])].map(colourCalled)]) {
     if (!colours.some((other) => isAlike(other, color))) colours.push(color);
@@ -236,7 +237,7 @@ export function* bestColours(items, wants, kind, style = null) {
     const result = { count: 0, total: 0, seen: new Set(), best: null };
     for (const { id: season } of SEASONS) {
       if (!seasonsOf(piece).includes(season)) continue;
-      outfitsWith(items, piece, { season, style }, result);
+      outfitsWith(all, piece, { season, style }, result);
       yield;
     }
     rated.push({

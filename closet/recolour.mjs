@@ -6,7 +6,7 @@
 // on it, and some shine on top that has the light's own colour. Those are taken apart, the
 // cloth's colour is swapped, and the same light and shine are put back.
 
-import { clothesColour, labToLinear, linearToLab, read, toByte, traceBackground } from "./colour.mjs?v=25";
+import { clothesColour, labToLinear, linearToLab, read, toByte, traceBackground } from "./colour.mjs?v=26";
 
 const clamp = (value, low = 0, high = 1) => Math.min(high, Math.max(low, value));
 /** 1 up to `full`, 0 from `none` on, and a smooth step between them. */
