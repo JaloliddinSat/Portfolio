@@ -358,7 +358,9 @@ html[data-theme="light"] #picker header::before { background: var(--line); }
 #colours-found { min-height: 0; padding: 12px 16px max(20px, env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
 #colours-found p { padding: 0 8px; color: var(--muted); font-size: 0.8125rem; }
 #colours-found p:empty { display: none; }
-#colours-list { display: grid; gap: 2px; margin: 10px 0 12px; }
+#colours-list { margin-bottom: 12px; }
+#colours-list h3 { margin: 18px 0 4px; padding: 0 8px; font-size: 0.9375rem; font-weight: 500; }
+#colours-list ul { display: grid; gap: 2px; }
 #colours .tip { grid-template-columns: 52px minmax(0, 1fr) auto; }
 #colours .colour { display: grid; place-items: center; }
 #colours .colour .kind-icon { width: 54%; opacity: 0.75; }

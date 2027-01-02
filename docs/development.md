@@ -359,7 +359,8 @@ time the page opens, so that by default outfits only use what's owned.
 - "Find the best colour" on Missing compares the colours of one type (`bestColours`), for
   choosing, say, a pair of pants. It counts the different great outfits each colour makes
   over every season the type is worn in, in the picked style, and shows the best of them.
-  It says when something owned or on the Missing list is already about that colour.
+  Colours that something owned already has about are listed apart, under "You already
+  have", with that piece beside them. The rest are "New for you", so the first is the best buy.
   `MORE_COLOURS` adds to `SHOPS` here.
 
 It only knows colour, type, style and season, not fit, fabric or patterns.
