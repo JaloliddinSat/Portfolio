@@ -365,7 +365,9 @@ time the page opens, so that by default outfits only use what's owned.
   8 ms after the outfit is drawn. Pressing an idea opens the Add sheet for Missing.
 - "Find the best colour" on Missing compares the colours of one type (`bestColours`), for
   choosing, say, a pair of pants. It counts the different great outfits each colour makes
-  over every season the type is worn in, in the picked style, and shows the best of them.
+  over every season the type is worn in, in the picked style. Beside each colour is every piece it makes one with (`partners`: the
+  pants for a sweater, the tops for pants), best first, and then the best shoes if they fit.
+  Showing only the best outfit hid pieces that do equally well: very dark colours score alike.
   Colours that something owned or on the Missing list already has about are listed apart,
   under "You have or want to buy", with that piece beside them. The rest are "New for you",
   so the first is the best buy. The outfits can use the Missing list as well, whatever the

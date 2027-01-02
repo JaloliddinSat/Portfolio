@@ -3,9 +3,9 @@
 // open up the most outfits.
 // It all comes from the same score as the outfits themselves.
 
-import { colourCalled, colourName, read } from "./colour.mjs?v=27";
-import { kindOf } from "./kinds.mjs?v=27";
-import { GREAT, LOUD, SEASONS, SLOTS, gaps, hasStyle, isAlike, keyOf, loudness, overshadows, prepare, scoreOutfit, seasonsOf, slotOf, startsOf, topsWith, wearable } from "./outfits.mjs?v=27";
+import { colourCalled, colourName, read } from "./colour.mjs?v=28";
+import { kindOf } from "./kinds.mjs?v=28";
+import { GREAT, LOUD, SEASONS, SLOTS, gaps, hasStyle, isAlike, keyOf, loudness, overshadows, prepare, scoreOutfit, seasonsOf, slotOf, startsOf, topsWith, wearable } from "./outfits.mjs?v=28";
 
 /* ---------- the colour wheel ---------- */
 
@@ -125,9 +125,13 @@ const typesFor = (season, style) => {
   };
 };
 
+/** What a piece is matched with first: pants with what's worn above them, and the rest with the pants. */
+const partnerOf = (pieces, slot) => (slot === "bottom" ? pieces.mid || pieces.top : pieces.bottom);
+
 /**
  * How many great outfits a new piece would be seen in, and how good those are together.
- * Adds to `result`, so that going through the seasons counts an outfit once if it has a `seen`.
+ * Adds to `result`, so that going through the seasons counts an outfit once if it has a `seen`,
+ * and notes the best score with each partner in `partners`.
  */
 export const outfitsWith = (items, piece, { season, style = null }, result = { count: 0, total: 0 }) => {
   const slot = slotOf(piece);
@@ -146,6 +150,8 @@ export const outfitsWith = (items, piece, { season, style = null }, result = { c
         if (result.seen.has(key)) return;
         result.seen.add(key);
         if (score > (result.best?.score || 0)) result.best = { pieces: unfinished, score };
+        const partner = partnerOf(unfinished, slot);
+        if (partner) result.partners.set(partner.id, Math.max(score, result.partners.get(partner.id) || 0));
       }
       result.count += 1;
       result.total += score;
@@ -212,8 +218,9 @@ export const typesToCompare = (style = null) => {
 
 /**
  * Every colour a type is easy to find in, by how many different great outfits it would make
- * over the whole year with what's owned and on the Missing list: { kind, color, name, count, best, like, want }, the
- * most first. `best` is the best of those outfits, `like` a piece owned for the same place in
+ * over the whole year with what's owned and on the Missing list: { kind, color, name, count, best, partners, like, want }, the
+ * most first. `best` is the best of those outfits, `partners` every piece it makes one with (pants
+ * for a sweater, say), since pieces of about the same colour do equally well, `like` a piece owned for the same place in
  * about that colour, and `want` one for it on the Missing list. A generator, like `worthAdding`.
  */
 export function* bestColours(items, wants, kind, style = null) {
@@ -234,7 +241,7 @@ export function* bestColours(items, wants, kind, style = null) {
   const rated = [];
   for (const color of colours) {
     const piece = { id: "idea", kind, color, styles: style ? [style] : [], seasons: null };
-    const result = { count: 0, total: 0, seen: new Set(), best: null };
+    const result = { count: 0, total: 0, seen: new Set(), best: null, partners: new Map() };
     for (const { id: season } of SEASONS) {
       if (!seasonsOf(piece).includes(season)) continue;
       outfitsWith(all, piece, { season, style }, result);
@@ -242,6 +249,7 @@ export function* bestColours(items, wants, kind, style = null) {
     }
     rated.push({
       kind, color, name: colourName(color), count: result.count, total: result.total, best: result.best?.pieces || null,
+      partners: all.filter(({ id }) => result.partners.has(id)).sort((a, b) => result.partners.get(b.id) - result.partners.get(a.id)),
       like: closest(items, color), want: closest(wants, color),
     });
   }

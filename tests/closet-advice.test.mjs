@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 
-const load = (path) => import(`${pathToFileURL(`${process.cwd()}/closet/${path}`)}?v=27`);
+const load = (path) => import(`${pathToFileURL(`${process.cwd()}/closet/${path}`)}?v=28`);
 const { colourCalled, colourName, hueHex, read } = await load('colour.mjs');
 const { KINDS, kindOf } = await load('kinds.mjs');
 const { GREAT, LOUD, SEASONS, SLOTS, STYLES, explain, gaps, keyOf, loudness, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, topsWith, wearable } = await load('outfits.mjs');
@@ -216,6 +216,21 @@ assert.deepEqual(typesToCompare('formal'), ['pants', 'shirt', 'blazer', 'coat', 
   const both = sweaters(own, toBuy);
   assert.ok(both[0].count > 0 && toBuy.includes(both[0].best.bottom));
   assert.deepEqual(counts(both), counts(sweaters([...own, ...toBuy], [])));
+}
+// Two pairs of pants that do equally well both show, the ones on the Missing list too
+{
+  const dressed = ['business'];
+  const own = [piece('shirt', 'white', dressed), piece('boots', 'tan', dressed), piece('sneakers', 'white', dressed), piece('jeans', 'navy', dressed)];
+  const pants = [piece('pants', 'black', dressed), piece('pants', 'dark brown', dressed)];
+  const cream = finish(bestColours(own, pants, 'sweater', 'business')).find(({ name }) => name === 'cream');
+  assert.ok(pants.every((pair) => cream.partners.includes(pair)), 'neither hides the other');
+  assert.equal(cream.partners[0], cream.best.bottom);
+  assert.equal(new Set(cream.partners).size, cream.partners.length);
+  // and pants show the tops
+  const tops = [piece('sweater', 'cream', dressed), piece('sweater', 'light grey', dressed)];
+  const navy = finish(bestColours([...own, ...tops], [], 'pants', 'business')).find(({ name }) => name === 'black');
+  assert.ok(tops.every((top) => navy.partners.includes(top)));
+  for (const { count, partners } of finish(bestColours(own, pants, 'sweater', 'business'))) assert.equal(count > 0, partners.length > 0);
 }
 // The other half of a suit is offered in the same cloth here too
 assert.equal(finish(bestColours(halfSuit, [], 'pants', 'formal'))[0].color, colourCalled('dark grey'));
