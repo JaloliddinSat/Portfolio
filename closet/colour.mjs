@@ -7,13 +7,15 @@ const toGamma = (value) => (value <= 0.0031308 ? value * 12.92 : 1.055 * value *
 const curve = (value) => (value > 216 / 24389 ? Math.cbrt(value) : (value * 24389 / 27 + 16) / 116);
 const uncurve = (value) => (value ** 3 > 216 / 24389 ? value ** 3 : (value * 116 - 16) * 27 / 24389);
 
-export const rgbToLab = (red, green, blue) => {
-  const [r, g, b] = [red, green, blue].map((value) => toLinear(value / 255));
+/** Red, green and blue from 0 to 1 in linear light → L, a and b. */
+export const linearToLab = (r, g, b) => {
   const x = curve((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047);
   const y = curve(0.2126729 * r + 0.7151522 * g + 0.072175 * b);
   const z = curve((0.0193339 * r + 0.119192 * g + 0.9503041 * b) / 1.08883);
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 };
+
+export const rgbToLab = (...rgb) => linearToLab(...rgb.map((value) => toLinear(value / 255)));
 
 /** L, a and b → red, green and blue from 0 to 1 in linear light, which can fall outside that. */
 export const labToLinear = (l, a, b) => {

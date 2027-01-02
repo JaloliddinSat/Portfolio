@@ -1,8 +1,12 @@
 // Gives the clothes in a picture another colour. The plain background is selected and that
-// turned around, so what's left is the piece. Folds and shadows stay, and so do prints and
-// stripes that clearly have another colour.
+// turned around, so what's left is the piece. Prints and stripes that clearly have another
+// colour stay.
+//
+// Nothing is laid over the picture. A pixel of cloth is its colour times the light that falls
+// on it, and some shine on top that has the light's own colour. Those are taken apart, the
+// cloth's colour is swapped, and the same light and shine are put back.
 
-import { clothesColour, labToLinear, read, toByte, traceBackground } from "./colour.mjs?v=19";
+import { clothesColour, labToLinear, linearToLab, read, toByte, traceBackground } from "./colour.mjs?v=20";
 
 const clamp = (value, low = 0, high = 1) => Math.min(high, Math.max(low, value));
 /** 1 up to `full`, 0 from `none` on, and a smooth step between them. */
@@ -15,6 +19,7 @@ const PALE = 24; // closer than this to the background, like a white shirt on wh
 const INSIDE = 4; // pixels inside the outline that may have some background mixed in
 const OUTSIDE = 3; // and outside it, with some of the clothes
 const WIDE = [2.2, 4]; // how far the grain is averaged where the clothes are like the background, and nearly it
+const LIT = 0.6; // the share of the cloth that's no brighter than where it's plainly lit
 const SPECK = 0.01; // the share of the largest part below which another is only noise
 
 /** A mask with its marked parts `by` pixels wider on every side, or with a minus that much narrower. */
@@ -104,6 +109,33 @@ const carry = (channels, known, band, width, height) => {
   return { values, reached };
 };
 
+const BELOW = 16; // what a way down counts for, more than all the others together
+const WAYS = [[1, 0], [2, 1], [1, 1], [1, 2], [0, 1], [-1, 2], [-1, 1], [-2, 1], [-1, 0], [-2, -1], [-1, -1], [-1, -2], [0, -1], [1, -2], [1, -1], [2, -1]];
+/**
+ * A background that leaked into bright spots of white clothes, without those. They have clothes
+ * all around but for the way it got in, or are notches in the outline. What's open below is
+ * left, since that's how the gaps beside sleeves and legs are.
+ */
+const sealed = (background, width, height) => {
+  const open = new Uint8Array(background.length);
+  for (const [across, down] of WAYS) {
+    const isFree = new Uint8Array(background.length); // nothing but background that way
+    const [rows, columns] = [down > 0, across > 0];
+    for (let row = 0; row < height; row += 1) for (let column = 0; column < width; column += 1) {
+      const [x, y] = [columns ? width - 1 - column : column, rows ? height - 1 - row : row];
+      const i = y * width + x;
+      if (!background[i]) continue;
+      const [nextX, nextY] = [x + across, y + down];
+      if (nextX >= 0 && nextX < width && nextY >= 0 && nextY < height && !isFree[nextY * width + nextX]) continue;
+      isFree[i] = 1;
+      open[i] += down > Math.abs(across) ? BELOW : 1;
+    }
+  }
+  const notch = Math.round(Math.max(width, height) * 0.025);
+  const closed = grow(grow(background.map((isOn) => 1 - isOn), width, height, notch), width, height, -notch);
+  return background.map((isOn, i) => (isOn && open[i] > 3 && !(closed[i] && open[i] < BELOW) ? 1 : 0));
+};
+
 /** What there is to know about a picture before it's given any colour: its outline and its cloth. */
 export const study = (picture) => picture.studied ||= (() => {
   const { width, height, l, a, b, backdrop } = picture;
@@ -115,19 +147,19 @@ export const study = (picture) => picture.studied ||= (() => {
     // Something nearly as white as its background needs a closer look, without the grain.
     // Pictures are saved with less detail in their colours than in their light.
     const smooth = { ...picture, l: blur(l, width, height, 1.2), a: blur(a, width, height, 3), b: blur(b, width, height, 3) };
-    background = traceBackground(smooth, clamp(apart() * 0.5, 1.3, 9)).background;
+    background = sealed(traceBackground(smooth, clamp(apart() * 0.5, 1.3, 9)).background, width, height);
     seed = read(clothesColour({ ...picture, background }));
   }
 
   // How much each pixel belongs: as colourful as this cloth would be in that much shadow or
-  // light, and no darker or lighter than folds make it.
+  // light. Shadow can be as dark as it likes, but a lot lighter is a print.
   const belonging = (ownL, ownA, ownB) => {
     const lighter = ownL - seed.l;
     // Shadow takes colour away evenly. Light washes out only some, or a white print would pass for it.
     const lit = lighter > 0 ? 1 - 0.4 * lighter / Math.max(1, 100 - seed.l) : ownL / Math.max(1, seed.l);
     const room = lighter > 0 ? 1 : 0.5 + 0.5 * lit;
     const hue = fades(Math.hypot(ownA - seed.a * lit, ownB - seed.b * lit), (11 + 0.15 * seed.c) * room, (22 + 0.3 * seed.c) * room);
-    return hue * (lighter > 0 ? fades(lighter, 30, 50) : fades(-lighter, 42, 66));
+    return hue * fades(lighter, 30, 50);
   };
 
   // The background turned around. Compression leaves its outline ragged, so this is only about
@@ -140,18 +172,22 @@ export const study = (picture) => picture.studied ||= (() => {
   const band = outer.map((isOn, i) => (isOn && !inner[i] ? 1 : 0));
 
   const belongs = new Float32Array(count);
-  const sum = { l: 0, a: 0, b: 0, all: 0 };
+  const lights = new Uint32Array(1001); // how many pixels of cloth have each lightness
+  const sum = { a: 0, b: 0, all: 0 };
   for (let i = 0; i < count; i += 1) {
     if (!inner[i]) continue;
     belongs[i] = belonging(l[i], a[i], b[i]);
     if (belongs[i] < 0.5) continue;
-    sum.l += l[i]; sum.a += a[i]; sum.b += b[i]; sum.all += 1;
+    lights[Math.round(l[i] * 10)] += 1; sum.a += a[i]; sum.b += b[i]; sum.all += 1;
   }
-  const cloth = sum.all ? { l: sum.l / sum.all, a: sum.a / sum.all, b: sum.b / sum.all } : seed;
+  // The cloth's own colour is how it looks where it's lit, not in its folds.
+  let below = 0;
+  const lit = lights.findIndex((some) => (below += some) >= sum.all * LIT) / 10;
+  const cloth = sum.all ? { l: lit, a: sum.a / sum.all, b: sum.b / sum.all } : seed;
 
   // Along the outline the two are mixed. What each would be there comes from either side, and
   // how much is cloth from how far between the two a pixel is.
-  const { values: [clothL, clothA, clothB, share], reached: fromInside } = carry([l, a, b, belongs], inner, band, width, height);
+  const { values: [clothL, clothA, clothB, share], reached: fromInside } = carry([blur(l, width, height, 1.5), a, b, belongs], inner, band, width, height);
   const { values: [backL, backA, backB], reached: fromOutside } = carry([l, a, b], outer.map((isOn) => 1 - isOn), band, width, height);
   const mixed = Float32Array.from(piece);
   const [alike, same] = [new Float32Array(count), new Float32Array(count)]; // 1 where they nearly are
@@ -190,6 +226,28 @@ export const study = (picture) => picture.studied ||= (() => {
   return { inner, belongs, cloth, spots, cover, share, clothes: [clothL, clothA, clothB], back: [backL, backA, backB] };
 })();
 
+const HAZE = 0.004; // light that a camera adds everywhere, so no black is quite black
+const BOUNCE = 0.45; // how much more that softens the folds of white cloth than of black
+const BRIGHTEST = 1.8; // how much more light a fold can catch than the rest. Above that it shines.
+
+/** For each lightness of the old cloth, from 0 to 100 in tenths, the new cloth in that light as L, a and b. */
+const dye = (cloth, target) => {
+  const brightness = (lightness) => labToLinear(lightness, 0, 0)[1];
+  const colour = labToLinear(target.l, target.a, target.b);
+  const [old, fresh] = [brightness(cloth.l) + HAZE, brightness(target.l)];
+  // Light bounces around in the folds of pale cloth and softens them. In dark cloth it doesn't.
+  const depth = 1 + BOUNCE * (old - fresh);
+  const room = Math.max(0.02, (1 - fresh) / fresh);
+  return Array.from({ length: 1001 }, (_, step) => {
+    const light = (brightness(step / 10) + HAZE) / old;
+    const fallen = light <= 1 ? light : 1 + (BRIGHTEST - 1) * (1 - Math.exp(-(light - 1) / (BRIGHTEST - 1)));
+    const shine = (light - fallen) * old * (1 - fresh);
+    let much = Math.max(0, (fallen ** depth * (fresh + HAZE) - HAZE) / fresh);
+    if (much > 1) much = 1 + room * (1 - Math.exp(-(much - 1) / room)); // white can't get much brighter
+    return linearToLab(...colour.map((value) => clamp(Math.max(0, value) * much + shine)));
+  });
+};
+
 /**
  * The pixels (RGBA) of a picture from `readPicture` with its clothes changed to the colour
  * `to`. `pixels` are its own, which aren't touched.
@@ -198,32 +256,15 @@ export const recolour = (picture, pixels, to) => {
   const { l, a, b } = picture;
   const { inner, belongs, cloth, spots, cover, share, clothes, back } = study(picture);
   const out = Uint8ClampedArray.from(pixels);
-  const target = read(to);
-  // Shading goes from black to white around the new colour, without blowing up what little
-  // there is on black or white cloth.
-  const shade = Math.min(1.4, target.l / Math.max(1, cloth.l));
-  const light = Math.min(1.4, (100 - target.l) / Math.max(1, 100 - cloth.l));
-  // Shadows and highlights make a strong colour stronger or weaker. That belongs to the old
-  // colour, so only a shift to another hue is kept, like the yellowing of old jeans.
-  const chroma = Math.hypot(cloth.a, cloth.b);
-  const [alongA, alongB] = chroma > 4 ? [cloth.a / chroma, cloth.b / chroma] : [0, 0];
-  const dyed = (ownL, ownA, ownB) => {
-    const lighter = ownL - cloth.l;
-    const newL = target.l + lighter * (lighter < 0 ? shade : light);
-    const deep = clamp(newL / Math.max(1, target.l), 0.3, 1.1); // shadows are less colourful too
-    const [offA, offB] = [ownA - cloth.a, ownB - cloth.b];
-    const along = offA * alongA + offB * alongB;
-    return [newL, target.a * deep + (offA - along * alongA) * 0.4, target.b * deep + (offB - along * alongB) * 0.4];
-  };
+  const dyed = dye(cloth, read(to));
+  const inLight = (lightness) => dyed[Math.round(clamp(lightness, 0, 100) * 10)];
   const set = (i, weight, [newL, newA, newB]) => {
-    const [red, green, blue] = labToLinear(clamp(l[i] + (newL - l[i]) * weight, 0, 100), a[i] + (newA - a[i]) * weight, b[i] + (newB - b[i]) * weight);
+    const [red, green, blue] = labToLinear(l[i] + (newL - l[i]) * weight, a[i] + (newA - a[i]) * weight, b[i] + (newB - b[i]) * weight);
     out[i * 4] = gamma(red); out[i * 4 + 1] = gamma(green); out[i * 4 + 2] = gamma(blue);
   };
-  for (let i = 0; i < belongs.length; i += 1) if (inner[i] && belongs[i] > 0.02) set(i, belongs[i], dyed(l[i], a[i], b[i]));
+  for (let i = 0; i < belongs.length; i += 1) if (inner[i] && belongs[i] > 0.02) set(i, belongs[i], inLight(l[i]));
   for (const i of spots) {
-    if (share[i] < 0.02) continue;
-    const new3 = dyed(clothes[0][i], clothes[1][i], clothes[2][i]);
-    set(i, share[i], new3.map((value, channel) => back[channel][i] + (value - back[channel][i]) * cover[i]));
+    if (share[i] > 0.02) set(i, share[i], inLight(clothes[0][i]).map((value, channel) => back[channel][i] + (value - back[channel][i]) * cover[i]));
   }
   return out;
 };

@@ -1,10 +1,10 @@
-import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=19";
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=19";
-import { COLOURS, clothesColour, colourName, hueHex, read, readPicture } from "./colour.mjs?v=19";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=19";
-import { recolour, study } from "./recolour.mjs?v=19";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=19";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=19";
+import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=20";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=20";
+import { COLOURS, clothesColour, colourName, hueHex, read, readPicture } from "./colour.mjs?v=20";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=20";
+import { recolour, study } from "./recolour.mjs?v=20";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=20";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=20";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");

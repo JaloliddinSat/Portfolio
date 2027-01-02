@@ -89,6 +89,22 @@ near(average((x, y) => (x > 5 && x < 95 && y > 46 && y < 54 ? '#6a4730' : '#ffff
     const steps = sides.slice(1).map((side, row) => Math.abs(side - sides[row]));
     assert.ok(Math.max(...steps) < 0.6, `${cloth} on ${back}: a smooth side, ${Math.max(...steps).toFixed(2)}`);
   }
+  // Black is as dark as black cloth: no lighter where it's lit, and nearly nothing in a fold
+  for (const [cloth, fold, seam] of [['#dcdcd8', '#9a9a97', '#4a4a48'], ['#c23434', '#6d1a1a', '#3a0c0c'], ['#4c6f9c', '#2a3f5a', '#141f2e']]) {
+    const [pixels] = painted((x, y) => (x < 20 || x > 79 || y < 10 || y > 89 ? '#ffffff' : x > 60 && x < 64 ? seam : x < 40 ? fold : cloth));
+    const black = change(pixels, '#1c1c1e');
+    const [lit, folded, sewn] = [50, 30, 62].map((x) => read(at(black, x, 50)).l);
+    assert.ok(Math.abs(lit - read('#1c1c1e').l) < 1.5, `${cloth}: lit ${lit}`);
+    assert.ok(folded < lit - 2 && sewn < 3.5 && sewn <= folded, `${cloth}: lit ${lit}, fold ${folded}, seam ${sewn}`);
+  }
+  // White clothes lit until they're as white as the background, up to their very outline. That's
+  // no hole, but the gap between two legs is
+  {
+    const [lit] = painted((x, y) => (x < 20 || x > 79 || y < 10 || y > 89 ? '#ffffff' : x > 46 && x < 54 && y > 55 ? '#ffffff' : x > 62 && x < 66 && y < 60 ? '#ffffff' : '#ecebe6'));
+    const navy = change(lit, '#232f52');
+    for (const y of [20, 35, 50]) assert.ok(read(at(navy, 64, y)).l < 35, `no hole at ${y}: ${at(navy, 64, y)}`);
+    for (const y of [70, 80, 95]) near(at(navy, 50, y), '#ffffff', 2);
+  }
   // Two colours: most of it changes, and the other stays
   const [both] = painted((x, y) => (x < 20 || x > 79 || y < 10 || y > 89 ? '#ffffff' : y < 65 ? '#c23434' : '#232f52'));
   const half = change(both, '#6a6c40');

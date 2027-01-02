@@ -170,8 +170,9 @@ admin sign-in. Each is a name and a pasted picture.
   background, prints or stripes.
 - Pressing the colour on a picture offers others for the clothes (`closet/recolour.mjs`). The
   plain background is traced in from the edges and that turned around, so what's left is the
-  piece. Lightness keeps its differences in CIELAB, so folds and shadows stay, and so do
-  prints and stripes that clearly have another colour. Along the outline the cloth and the
+  piece. Nothing is laid over it: each pixel is taken apart into the cloth's colour, the light
+  on it and any shine, and put together again with the new colour. Folds and seams get as
+  dark as they would in that cloth. Prints and stripes that clearly have another colour stay. Along the outline the cloth and the
   background are worked out from either side and mixed again, which keeps it smooth in
   compressed pictures. Without a plain background, what looks like the clothes changes.
 - Until the piece is saved it can be changed again from the original. What's saved is the new
