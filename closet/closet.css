@@ -357,7 +357,7 @@ html[data-theme="light"] #picker header::before { background: var(--line); }
 .tool { position: relative; display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border-radius: 18px; color: var(--text); background: var(--raised); font-size: 0.8125rem; white-space: nowrap; cursor: pointer; pointer-events: auto; }
 .tool::after { position: absolute; inset: -4px -3px; content: ""; } /* 44px to press */
 .tool { flex: none; }
-#aim-start, #any-colour { flex: 0 1 auto; min-width: 0; margin-right: auto; }
+#tint-start, #any-colour { flex: 0 1 auto; min-width: 0; margin-right: auto; }
 .colour-name { overflow: hidden; text-overflow: ellipsis; }
 .tool > .icon { flex: none; }
 .tool .icon { width: 16px; height: 16px; }
@@ -373,19 +373,16 @@ html[data-theme="light"] #picker header::before { background: var(--line); }
 .crop-box { --edge: #141414; position: absolute; outline: 0; box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.6); }
 .crop-box:focus-visible { --edge: #2d5fb8; outline: 0; }
 .crop-box::after { position: absolute; inset: 0; content: ""; --bar: linear-gradient(var(--edge) 0 0); border: 1px solid var(--edge); background: var(--bar) 0 0 / 18px 3px, var(--bar) 0 0 / 3px 18px, var(--bar) 100% 0 / 18px 3px, var(--bar) 100% 0 / 3px 18px, var(--bar) 0 100% / 18px 3px, var(--bar) 0 100% / 3px 18px, var(--bar) 100% 100% / 18px 3px, var(--bar) 100% 100% / 3px 18px; background-repeat: no-repeat; filter: drop-shadow(0 0 1px #ffffff) drop-shadow(0 0 1px #ffffff); }
-.aiming, #aim-actions, #crop, #crop-actions, :is(.is-cropping, .is-aiming) :is(.paste-box, .picture-tools, #item-actions) { display: none; }
+.tinting, #tint-actions, #crop, #crop-actions, :is(.is-cropping, .is-tinting) :is(.paste-box, .picture-tools, #item-actions) { display: none; }
 .is-cropping #crop { display: grid; }
-.is-cropping #crop-actions, .is-aiming #aim-actions { display: flex; }
+.is-cropping #crop-actions, .is-tinting #tint-actions { display: flex; }
 
-/* A ring on the clothes, edged in the colour that's in it. Wide enough to see around a finger. */
-.is-aiming .aiming { display: block; animation: fade-in var(--leave) ease-out; }
-#aim { cursor: crosshair; }
-#aim .crop-stage { overflow: visible; }
-.ring { position: absolute; box-sizing: content-box; width: 48px; height: 48px; border: 6px solid var(--found); border-radius: 50%; outline: 0; box-shadow: 0 0 0 2px #ffffff, 0 0 0 3px rgb(0 0 0 / 0.45), inset 0 0 0 1px rgb(255 255 255 / 0.9); transform: translate(-50%, -50%); pointer-events: none; }
-.ring:focus-visible { box-shadow: 0 0 0 2px #ffffff, 0 0 0 5px #2d5fb8, inset 0 0 0 1px rgb(255 255 255 / 0.9); }
-.aimed { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; align-items: center; padding: 14px 0 12px; }
-.aimed .colour { aspect-ratio: 1; border-radius: 8px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent); }
-#aim-tinted { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The clothes in another colour, over how they were. */
+.is-tinting .tinting { display: block; animation: fade-in var(--leave) ease-out; }
+#tint { cursor: default; touch-action: auto; }
+.tinted { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; align-items: center; padding: 14px 0 12px; }
+.tinted .colour { aspect-ratio: 1; border-radius: 8px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent); }
+#tint-after { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* The colours to change it to, in one row that runs off the side. */
 .tints { position: relative; display: flex; margin: 0 -4px 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-mask: linear-gradient(to left, transparent, #000000 28px); mask: linear-gradient(to left, transparent, #000000 28px); }
 .tints::-webkit-scrollbar { display: none; }
@@ -394,10 +391,10 @@ html[data-theme="light"] #picker header::before { background: var(--line); }
 .tints button::before { width: 30px; height: 30px; border-radius: 50%; background: var(--tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent), 0 0 0 0 var(--sheet), 0 0 0 0 var(--text); content: ""; transition: box-shadow var(--answer) ease-out; }
 .tints button[aria-pressed="true"]::before { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent), 0 0 0 3px var(--sheet), 0 0 0 5px var(--text); }
 .tints button:focus-visible { outline-offset: -2px; }
-.aim-tools { display: flex; gap: 8px; }
-.aim-tools .chip { position: relative; display: grid; flex: 1; place-items: center; cursor: pointer; }
-.aim-tools input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.aim-tools .chip:focus-within:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tint-tools { display: flex; gap: 8px; }
+.tint-tools .chip { position: relative; display: grid; flex: 1; place-items: center; cursor: pointer; }
+.tint-tools input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.tint-tools .chip:focus-within:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .fields { min-width: 0; }
 .value { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 1rem; }
@@ -542,8 +539,8 @@ html[data-theme="light"] #picker header::before { background: var(--line); }
   .actions .solid { flex: 1; }
   .fields { padding-top: 10px; }
   .is-cropping #crop { --height: calc(100dvh - 172px - env(safe-area-inset-top) - var(--below)); }
-  .is-aiming #aim { --height: calc(100dvh - 358px - env(safe-area-inset-top) - var(--below)); }
-  :is(.is-cropping, .is-aiming) .fields { display: none; }
+  .is-tinting #tint { --height: calc(100dvh - 358px - env(safe-area-inset-top) - var(--below)); }
+  :is(.is-cropping, .is-tinting) .fields { display: none; }
 
   @starting-style {
     .sheet[open] { opacity: 1; transform: translateY(100%); }

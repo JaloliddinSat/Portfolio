@@ -99,43 +99,6 @@ export const traceBackground = ({ width, height, l, a, b }, tolerance = BACKGROU
   return { background, backdrop: { l: backL, a: backA, b: backB } };
 };
 
-/** The average of these pixels without the background, unless less than `least` of them would be left. */
-const averageOf = ({ l, a, b, background }, all, least) => {
-  const clothes = all.filter((i) => !background[i]);
-  const used = clothes.length > all.length * least ? clothes : all;
-  return labToHex([l, a, b].map((channel) => used.reduce((sum, i) => sum + channel[i], 0) / used.length));
-};
-
-/**
- * The average colour of the middle of a picture, without its background, so the gap
- * between two trouser legs doesn't lighten the result.
- */
-export const middleColour = (picture) => {
-  const { width, height } = picture;
-  const middle = [];
-  const margin = (1 - MIDDLE) / 2;
-  for (let y = Math.floor(height * margin); y < Math.ceil(height * (1 - margin)); y += 1) {
-    for (let x = Math.floor(width * margin); x < Math.ceil(width * (1 - margin)); x += 1) middle.push(y * width + x);
-  }
-  // Little left means the piece itself is the background's colour (a white shirt
-  // with a small print), so everything in the middle counts.
-  return averageOf(picture, middle, 0.35);
-};
-export const averageColour = (pixels, width, height) => middleColour(readPicture(pixels, width, height));
-
-/** The pixels in a circle. Its middle and reach are fractions of the picture, like a crop. */
-const circle = ({ width, height }, at, reach) => {
-  const inside = [];
-  const [middleX, middleY, across, down] = [at.x * width, at.y * height, Math.max(0.75, reach.x * width), Math.max(0.75, reach.y * height)];
-  for (let y = Math.max(0, Math.floor(middleY - down)); y < Math.min(height, middleY + down); y += 1) {
-    for (let x = Math.max(0, Math.floor(middleX - across)); x < Math.min(width, middleX + across); x += 1) {
-      if (((x + 0.5 - middleX) / across) ** 2 + ((y + 0.5 - middleY) / down) ** 2 <= 1) inside.push(y * width + x);
-    }
-  }
-  // At the very edge a small circle can miss every pixel's middle.
-  return inside.length ? inside : [Math.min(height - 1, Math.floor(middleY)) * width + Math.min(width - 1, Math.floor(middleX))];
-};
-
 /** Whether a pixel is next to the background, where the two colours blur into each other. */
 const isFringe = ({ width, height, background }, i) => {
   const [x, y] = [i % width, Math.floor(i / width)];
@@ -147,42 +110,38 @@ const isFringe = ({ width, height, background }, i) => {
 };
 
 const ALIKE = 14; // how far apart two pixels of one cloth can be, with its weave and folds
+const LITTLE = 0.3; // the share of the middle that clothes usually fill at least
+const ENOUGH = 4000; // pixels to go by, however large the picture
 
 /**
- * The colour of most of what's in a circle, so on a stripe the cloth beside it doesn't mix in.
- * The background only counts when there's hardly anything else.
+ * The colour of most of the clothes, so a stripe or print doesn't mix in. It looks in the
+ * middle and leaves out the background, like the gap between two trouser legs.
  */
-export const colourAt = (picture, at, reach) => {
-  const inside = circle(picture, at, reach);
-  const clear = inside.filter((i) => !isFringe(picture, i));
-  const some = clear.length > inside.length * 0.06 ? clear : inside;
-  const { l, a, b } = picture;
-  const step = Math.ceil(some.length / 60);
+export const clothesColour = (picture) => {
+  const { width, height, l, a, b } = picture;
+  const middle = [];
+  const margin = (1 - MIDDLE) / 2;
+  for (let y = Math.floor(height * margin); y < Math.ceil(height * (1 - margin)); y += 1) {
+    for (let x = Math.floor(width * margin); x < Math.ceil(width * (1 - margin)); x += 1) middle.push(y * width + x);
+  }
+  const without = (background) => middle.filter((i) => !isFringe({ width, height, background }, i));
+  let clothes = without(picture.background);
+  if (picture.backdrop && clothes.length < middle.length * LITTLE) {
+    // It's a small piece, like a belt, or nearly the background's colour, like a white shirt
+    // of which only the print was found. A closer look tells.
+    const closer = without(traceBackground(picture, 1.3).background);
+    if (closer.length > middle.length * LITTLE && closer.length > clothes.length * 1.5) clothes = closer;
+  }
+  const all = clothes.length ? clothes : middle;
+  const some = all.filter((_, index) => index % Math.ceil(all.length / ENOUGH) === 0);
   let most = some;
   let best = 0;
-  for (let index = 0; index < some.length; index += step) {
+  for (let index = 0; index < some.length; index += Math.ceil(some.length / 60)) {
     const one = some[index];
     const alike = some.filter((i) => Math.hypot(l[i] - l[one], a[i] - a[one], b[i] - b[one]) < ALIKE);
     if (alike.length > best) { best = alike.length; most = alike; }
   }
-  return averageOf(picture, most, 0.06);
-};
-
-/** Where a circle of that size covers the clothes best: as even a part as it can, near the middle. */
-export const clothesAt = (picture, reach) => {
-  const { l, a, b } = picture;
-  let best = null;
-  for (let row = 1; row < 20; row += 1) for (let column = 1; column < 20; column += 1) {
-    const at = { x: column / 20, y: row / 20 };
-    const inside = circle(picture, at, reach);
-    const cover = inside.filter((i) => !picture.background[i]).length / inside.length;
-    const mean = (channel) => inside.reduce((sum, i) => sum + channel[i], 0) / inside.length;
-    const [meanL, meanA, meanB] = [mean(l), mean(a), mean(b)];
-    const uneven = inside.reduce((sum, i) => sum + Math.hypot(l[i] - meanL, a[i] - meanA, b[i] - meanB), 0) / inside.length;
-    const worth = cover - Math.hypot(at.x - 0.5, at.y - 0.5) * 0.5 - uneven * 0.02;
-    if (!best || worth > best.worth + 1e-9) best = { at, worth };
-  }
-  return best.at;
+  return labToHex([l, a, b].map((channel) => most.reduce((sum, i) => sum + channel[i], 0) / most.length));
 };
 
 /* ---------- words for colours ---------- */

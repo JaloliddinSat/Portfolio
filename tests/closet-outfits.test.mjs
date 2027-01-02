@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 const load = (path) => import(pathToFileURL(`${process.cwd()}/closet/${path}`));
 const { KINDS, grouped, kindIcon, kindOf } = await load('kinds.mjs');
-const { averageColour, clothesAt, colourAt, colourName, distance, read, readPicture } = await load('colour.mjs');
+const { clothesColour, colourName, distance, read, readPicture } = await load('colour.mjs');
 const { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, scoreOutfit, seasonNow, seasonsOf, topsWith, verdict, wearable } = await load('outfits.mjs');
 
 // Types
@@ -32,7 +32,7 @@ const painted = (paint, size = 100) => {
   }
   return [pixels, size, size];
 };
-const average = (...picture) => averageColour(...painted(...picture));
+const average = (...picture) => clothesColour(readPicture(...painted(...picture)));
 const near = (actual, expected, limit = 3) => assert.ok(distance(read(actual), read(expected)) < limit, `${actual} should be close to ${expected}`);
 near(average((x, y) => (x > 15 && x < 85 && y > 10 && y < 90 ? '#c23434' : '#ffffff')), '#c23434');
 // Trousers: the white gap between the legs is background, not clothes
@@ -45,50 +45,60 @@ near(average((x, y) => (x > 15 && x < 85 && y > 10 && y < 90 ? '#ece2cc' : '#fff
 // A photo with no plain background uses the whole middle
 near(average((x, y) => (x > 20 && x < 80 && y > 20 && y < 80 ? '#3f8a55' : (x * 7 + y * 13) % 3 ? '#6a4730' : '#e8c24a')), '#3f8a55');
 
-// Pointing at the clothes: only what's in the circle counts, and no background
-{
-  const reach = { x: 0.08, y: 0.08 };
-  const twoTone = readPicture(...painted((x, y) => (x > 20 && x < 80 && y > 10 && y < 90 ? (y < 50 ? '#c23434' : '#232f52') : '#ffffff')));
-  near(colourAt(twoTone, { x: 0.5, y: 0.3 }, reach), '#c23434');
-  near(colourAt(twoTone, { x: 0.5, y: 0.7 }, reach), '#232f52');
-  near(colourAt(twoTone, { x: 0.18, y: 0.7 }, reach), '#232f52'); // mostly over the white beside it
-  near(colourAt(twoTone, { x: 0.05, y: 0.05 }, reach), '#ffffff'); // nothing else there
-  for (const at of [{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 0.5, y: 1 }]) assert.match(colourAt(twoTone, at, { x: 0.001, y: 0.001 }), /^#[0-9a-f]{6}$/);
-  // Nor does the blur between them lighten it
-  const blurred = readPicture(...painted((x, y) => (x < 60 ? '#ffffff' : x === 60 ? '#91979f' : '#232f52')));
-  near(colourAt(blurred, { x: 0.6, y: 0.5 }, { x: 0.04, y: 0.04 }), '#232f52', 0.5);
-  // It starts on the clothes, here on one of two legs and not on the gap between them
-  const legs = readPicture(...painted((x, y) => (y > 5 && y < 95 && ((x > 20 && x < 40) || (x > 60 && x < 80)) ? '#6a6c40' : '#ffffff')));
-  const at = clothesAt(legs, reach);
-  assert.ok((at.x > 0.25 && at.x < 0.37) || (at.x > 0.63 && at.x < 0.75), `${at.x}`);
-  near(colourAt(legs, at, reach), '#6a6c40');
-}
+// Most of the piece decides, so a stripe doesn't mix in, and nor does the blur at its edge
+near(average((x, y) => (x > 20 && x < 80 && y > 10 && y < 90 ? (y > 40 && y < 55 ? '#ece2cc' : '#234a38') : '#ffffff')), '#234a38', 0.5);
+near(average((x) => (x < 60 ? '#ffffff' : x === 60 ? '#91979f' : '#232f52')), '#232f52', 0.5);
+// A belt fills little of the picture, and is still what counts
+near(average((x, y) => (x > 5 && x < 95 && y > 46 && y < 54 ? '#6a4730' : '#ffffff')), '#6a4730', 0.5);
 
-// Another colour for the clothes: shading and prints stay, and the background isn't touched
+// Another colour for the clothes: shading and prints stay, and so does the background
 {
   const { recolour } = await load('recolour.mjs');
   const tee = (cloth, shadow, { back = '#ffffff', print = '#f6f6f4' } = {}) => painted((x, y) => (x < 20 || x > 79 || y < 10 || y > 89 ? back : x > 40 && x < 60 && y > 40 && y < 55 ? print : x < 35 ? shadow : cloth));
+  const change = (pixels, to) => recolour(readPicture(pixels, 100, 100), pixels, to);
   const at = (pixels, x, y) => `#${[0, 1, 2].map((i) => pixels[(y * 100 + x) * 4 + i].toString(16).padStart(2, '0')).join('')}`;
+  const outside = [[0, 0], [17, 50], [82, 50], [50, 95]];
   for (const [cloth, shadow] of [['#1c1c1e', '#101012'], ['#c23434', '#8f2424'], ['#4c6f9c', '#3a5678']]) for (const to of ['#d2bd9a', '#232f52', '#f6f6f4', '#1c1c1e', '#6a6c40']) {
     const [pixels] = tee(cloth, shadow);
     const before = Uint8ClampedArray.from(pixels);
-    const out = recolour(readPicture(pixels, 100, 100), pixels, cloth, to);
+    const out = change(pixels, to);
     assert.deepEqual(pixels, before, 'the picture itself stays as it was');
     near(at(out, 65, 70), to, 8);
     assert.ok(read(at(out, 27, 70)).l < read(at(out, 65, 70)).l, `${cloth} to ${to}: the shadow is still darker`);
     assert.equal(at(out, 50, 47), '#f6f6f4', `${cloth} to ${to}: the print stays`);
-    for (const [x, y] of [[0, 0], [19, 50], [80, 50], [50, 95]]) assert.equal(at(out, x, y), '#ffffff', 'so does the background');
+    for (const [x, y] of outside) near(at(out, x, y), '#ffffff', 0.5);
   }
-  // An off-white shirt on white, which are nearly the same
-  const [pale] = tee('#f4f3ef', '#d8d7d3', { print: '#1c1c1e' });
-  const navy = recolour(readPicture(pale, 100, 100), pale, '#f4f3ef', '#232f52');
-  near(at(navy, 65, 70), '#232f52', 10);
-  assert.deepEqual([at(navy, 50, 47), at(navy, 5, 5)], ['#1c1c1e', '#ffffff']);
-  // Only the part that's pointed at, of two
-  const [both] = painted((x, y) => (x < 20 || x > 79 || y < 10 || y > 89 ? '#ffffff' : y < 50 ? '#c23434' : '#232f52'));
-  const half = recolour(readPicture(both, 100, 100), both, '#c23434', '#6a6c40');
+  // Right up to the outline, and no further
+  const [plain] = tee('#1c1c1e', '#1c1c1e');
+  const beige = change(plain, '#d2bd9a');
+  near(at(beige, 78, 70), '#d2bd9a', 6);
+  near(at(beige, 81, 70), '#ffffff', 2);
+  // Light clothes on a light background, with the grain and ragged edge of a saved picture
+  let seed = 5;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (const [cloth, back] of [['#f4f3ef', '#ffffff'], ['#f2f0ea', '#e6e6e8'], ['#dcdcd8', '#ffffff']]) {
+    const [pale] = painted((x, y) => (x < 20 || x > 79 || y < 10 || y > 89 ? back : cloth));
+    for (let y = 0; y < 100; y += 1) for (const side of [18, 19, 20, 21]) if (random() < 0.3) pale.set([1, 3, 5].map((i) => parseInt((random() < 0.5 ? cloth : back).slice(i, i + 2), 16)), (y * 100 + side) * 4);
+    for (let i = 0; i < pale.length; i += 1) if (i % 4 < 3) pale[i] += Math.round((random() - 0.5) * 2);
+    const navy = change(pale, '#232f52');
+    near(at(navy, 50, 50), '#232f52', 6);
+    near(at(navy, 5, 50), back, 1.5);
+    // How much of each row is navy is nearly the same down the whole side
+    const [dark, light] = [read('#232f52').l, read(back).l];
+    const sides = Array.from({ length: 60 }, (_, row) => { let sum = 0; for (let x = 10; x < 40; x += 1) sum += (light - read(at(navy, x, row + 20)).l) / (light - dark); return sum; });
+    const steps = sides.slice(1).map((side, row) => Math.abs(side - sides[row]));
+    assert.ok(Math.max(...steps) < 0.6, `${cloth} on ${back}: a smooth side, ${Math.max(...steps).toFixed(2)}`);
+  }
+  // Two colours: most of it changes, and the other stays
+  const [both] = painted((x, y) => (x < 20 || x > 79 || y < 10 || y > 89 ? '#ffffff' : y < 65 ? '#c23434' : '#232f52'));
+  const half = change(both, '#6a6c40');
   near(at(half, 50, 30), '#6a6c40', 4);
-  assert.equal(at(half, 50, 70), '#232f52');
+  assert.equal(at(half, 50, 75), '#232f52');
+  // Nothing plain to leave out: only what looks like the clothes
+  const [busy] = painted((x, y) => (x > 20 && x < 80 && y > 20 && y < 80 ? '#3f8a55' : (x * 7 + y * 13) % 3 ? '#e8c24a' : '#f6f6f4'));
+  const photo = change(busy, '#232f52');
+  near(at(photo, 50, 50), '#232f52', 4);
+  assert.equal(at(photo, 3, 3), at(busy, 3, 3));
 }
 
 for (const [hex, name] of [['#111113', 'black'], ['#ffffff', 'white'], ['#25365f', 'navy'], ['#6d6f3c', 'olive'], ['#c93a37', 'red'], ['#9a9da1', 'grey']]) assert.equal(colourName(hex), name);

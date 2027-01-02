@@ -166,14 +166,16 @@ admin sign-in. Each is a name and a pasted picture.
 - `closet/colour.mjs` finds a piece's colour: the average, in CIELAB, of the
   middle half of its picture. The plain background is traced in from the edges and
   left out. The colour is saved with the piece and can be changed by hand.
-- Pressing the colour on a picture opens it with a ring to drag onto the clothes. The colour
-  is the average of what's in the ring (`colourAt`), again without the background. The ring
-  starts where there's most clothing (`clothesAt`).
-- Picking another colour there changes the picture (`closet/recolour.mjs`): everything about
-  the colour in the ring moves to the new one in CIELAB. Lightness keeps its differences, so
-  folds and shadows stay. The background, prints and other colours stay too, and at the
-  blurred edge only the clothes' share changes. Until the piece is saved it can be changed
-  again from the original. What's saved is the new picture, and the old one is deleted.
+- The colour of a picture is that of most of the clothes in it (`clothesColour`), without the
+  background, prints or stripes.
+- Pressing the colour on a picture offers others for the clothes (`closet/recolour.mjs`). The
+  plain background is traced in from the edges and that turned around, so what's left is the
+  piece. Lightness keeps its differences in CIELAB, so folds and shadows stay, and so do
+  prints and stripes that clearly have another colour. Along the outline the cloth and the
+  background are worked out from either side and mixed again, which keeps it smooth in
+  compressed pictures. Without a plain background, what looks like the clothes changes.
+- Until the piece is saved it can be changed again from the original. What's saved is the new
+  picture, and the old one is deleted.
 - `closet/brands.mjs` lists the brands offered when adding a piece. A typed brand
   is saved as text, and shows its logo if it's on the list. To add a logo, put a
   one-colour SVG, cropped tight, in `assets/brands/` and list it with its width

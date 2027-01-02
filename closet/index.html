@@ -25,9 +25,9 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/closet/closet.css?v=18" />
-    <script type="module" src="/closet/theme.mjs?v=18"></script>
-    <script type="module" src="/closet/closet.js?v=18"></script>
+    <link rel="stylesheet" href="/closet/closet.css?v=19" />
+    <script type="module" src="/closet/theme.mjs?v=19"></script>
+    <script type="module" src="/closet/closet.js?v=19"></script>
   </head>
   <body>
     <main class="auth-shell" id="auth-shell">
@@ -159,27 +159,26 @@
             <span id="paste-hint"><strong>Paste a picture</strong><small id="paste-help"></small></span>
           </button>
           <div class="picture-tools">
-            <button class="tool" type="button" id="aim-start" hidden><span class="swatch is-colour"></span><span class="colour-name"></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 6.5l4 4M12 8l4 4-7.6 7.6-4.4.9.9-4.4zM15 5l1-1a2.8 2.8 0 0 1 4 4l-1 1" /></svg></button>
+            <button class="tool" type="button" id="tint-start" hidden><span class="swatch is-colour"></span><span class="colour-name"></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 6.5l4 4M12 8l4 4-7.6 7.6-4.4.9.9-4.4zM15 5l1-1a2.8 2.8 0 0 1 4 4l-1 1" /></svg></button>
             <label class="tool" id="any-colour"><span class="swatch is-colour"></span><span class="colour-name"></span><input id="item-colour" type="color" aria-label="Colour" /></label>
             <button class="tool" type="button" id="crop-start" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2.5V17h14.5M2.5 7H17v14.5" /></svg><span>Crop</span></button>
             <label class="tool"><span id="file-label">Choose a photo</span><input id="file-input" type="file" accept="image/*" /></label>
           </div>
-          <div class="aiming" id="aiming">
-            <div class="crop" id="aim">
+          <div class="tinting">
+            <div class="crop" id="tint">
               <div class="crop-stage">
-                <img id="aim-image" alt="" draggable="false" />
-                <canvas id="aim-tinted" aria-hidden="true"></canvas>
-                <div class="ring" id="ring" tabindex="0" role="group" aria-label="Where the colour comes from. Arrow keys move it."></div>
+                <img id="tint-image" alt="" draggable="false" />
+                <canvas id="tint-after" aria-hidden="true"></canvas>
               </div>
             </div>
-            <div class="aimed">
-              <span class="colour" id="aim-colour"></span>
-              <span class="tip-text" aria-live="polite"><span id="aim-name"></span><span id="aim-help"></span></span>
+            <div class="tinted">
+              <span class="colour" id="tint-colour"></span>
+              <span class="tip-text" aria-live="polite"><span id="tint-name"></span><span id="tint-help"></span></span>
             </div>
             <div class="tints" id="tints" role="group" aria-label="Change it to"></div>
-            <div class="aim-tools">
-              <button class="chip" type="button" id="aim-undo">Original</button>
-              <label class="chip">Any colour<input id="aim-any" type="color" aria-label="Any colour" /></label>
+            <div class="tint-tools">
+              <button class="chip" type="button" id="tint-undo">Original</button>
+              <label class="chip">Any colour<input id="tint-any" type="color" aria-label="Any colour" /></label>
             </div>
           </div>
           <div class="crop" id="crop">
@@ -217,9 +216,9 @@
             <button class="quiet" type="button" id="crop-cancel">Cancel</button>
             <button class="solid" type="button" id="crop-done">Crop</button>
           </div>
-          <div class="actions" id="aim-actions">
-            <button class="quiet" type="button" id="aim-cancel">Cancel</button>
-            <button class="solid" type="button" id="aim-done">Use colour</button>
+          <div class="actions" id="tint-actions">
+            <button class="quiet" type="button" id="tint-cancel">Cancel</button>
+            <button class="solid" type="button" id="tint-done">Use colour</button>
           </div>
         </footer>
       </form>

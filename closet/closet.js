@@ -1,10 +1,10 @@
-import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=18";
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=18";
-import { COLOURS, clothesAt, colourAt, colourName, hueHex, middleColour, read, readPicture } from "./colour.mjs?v=18";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=18";
-import { recolour } from "./recolour.mjs?v=18";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=18";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=18";
+import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=19";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=19";
+import { COLOURS, clothesColour, colourName, hueHex, read, readPicture } from "./colour.mjs?v=19";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=19";
+import { recolour, study } from "./recolour.mjs?v=19";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=19";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=19";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -887,8 +887,8 @@ const openPicture = async (source, side = 120) => {
   const { data } = context.getImageData(0, 0, width, height);
   return Object.assign(readPicture(data, width, height), { data });
 };
-/** The average colour of the middle of a picture, or null if it can't be read. */
-const pictureColour = (source) => openPicture(source).then(middleColour).catch(() => null);
+/** The colour of the clothes in a picture, or null if it can't be read. */
+const pictureColour = (source) => openPicture(source).then(clothesColour).catch(() => null);
 
 // Things added before colours existed get theirs the first time they load.
 const fillColours = async () => {
@@ -908,7 +908,7 @@ const NO_PICTURE = "There’s no picture copied yet. Copy one, then paste it her
 
 // { entry (null when adding), key, image, picture, preview, original, crop, kind, color, styles, seasons, tagging, tint }
 // `picture` is what will be uploaded, cut from `original` at `crop`. `tint` is there once it has
-// another colour: { at, from, to, plain }, where `plain` is the picture as it was before.
+// another colour: { to, plain }, where `plain` is the picture as it was before.
 let editing = null;
 
 const showMessage = (text, state = "error") => {
@@ -930,7 +930,7 @@ const drawPicture = () => {
   $("#paste-button").setAttribute("aria-label", source ? "Paste a different picture" : "Paste a picture");
   $("#crop-start").hidden = !source;
   // With a picture the colour is pointed at, and without one it's picked from all of them.
-  $("#aim-start").hidden = !source;
+  $("#tint-start").hidden = !source;
   $("#any-colour").hidden = Boolean(source);
   $("#file-label").textContent = source ? "Replace" : "Choose a photo";
 };
@@ -973,7 +973,7 @@ const drawChoices = () => {
   $("#item-colour").value = editing.color || "#888888";
   for (const square of document.querySelectorAll(".is-colour")) square.style.background = editing.color || "none";
   for (const label of document.querySelectorAll(".colour-name")) label.textContent = capital(named);
-  $("#aim-start").setAttribute("aria-label", `${capital(named)}. Change the colour`);
+  $("#tint-start").setAttribute("aria-label", `${capital(named)}. Change the colour`);
 };
 
 $("#item-kinds").append(...KINDS.map((kind) => {
@@ -1047,7 +1047,7 @@ const leaveSheet = () => {
   const current = editing;
   const isLost = filledIn() !== current.opened;
   stopCrop();
-  stopAim();
+  stopTint();
   dialog.close();
   if (isLost) showToast("Closed without saving", "Keep editing", () => { if (editing === current && !dialog.open) openSheet(); });
 };
@@ -1055,7 +1055,7 @@ const leaveSheet = () => {
 /** The add and edit sheet: for a piece, for a new one, or for a suggested one to put on the Missing list. */
 const openEntry = (entry = null, { tagging = false, idea = null } = {}) => {
   stopCrop();
-  stopAim();
+  stopTint();
   picker.close();
   colours.close();
   forget(editing?.preview);
@@ -1086,7 +1086,7 @@ const usePicture = async (blob) => {
   if (!dialog.open) openEntry();
   const current = editing;
   stopCrop();
-  stopAim();
+  stopTint();
   try {
     const picture = await shrink(blob);
     const preview = URL.createObjectURL(picture);
@@ -1220,161 +1220,117 @@ $("#crop-done").addEventListener("click", () => finishCrop().then(() => $("#crop
 
 /* ---------- the colour of the clothes ---------- */
 
-// The ring says which part is the clothes. What's in it gives the colour, and is what
-// changes when another colour is picked.
-const ring = $("#ring");
-const tinted = $("#aim-tinted");
+// Everything but the plain background takes the colour that's picked.
 const PREVIEW_SIDE = 640; // enough to choose by; the picture itself is done in full at the end
-// { source, picture, large, at, from, color, to, was }: `from` is the colour in the ring, once it
-// has been moved or is needed, and `to` the new one. `was` is how it all was without any changes.
-let aiming = null;
-let isAiming = null; // the finger or mouse that moves the ring
-
-const reachOfRing = () => {
-  const { width, height } = $("#aim-image").getBoundingClientRect();
-  return { x: ring.clientWidth / 2 / width, y: ring.clientHeight / 2 / height };
-};
+const after = $("#tint-after");
+let tinting = null; // { source, picture, color, to }: `to` is the new colour, and `color` the one before
 
 let painting = 0;
 /** Shows the new colour, at most once for each time the screen is drawn. */
 const paint = () => {
   cancelAnimationFrame(painting);
   painting = requestAnimationFrame(() => {
-    if (!aiming) return;
-    const { large, from, to } = aiming;
-    const isNew = tinted.hidden;
-    tinted.hidden = !to;
+    if (!tinting) return;
+    const { picture, to } = tinting;
+    const isNew = after.hidden;
+    after.hidden = !to;
     if (!to) return;
-    Object.assign(tinted, { width: large.width, height: large.height });
-    tinted.getContext("2d").putImageData(new ImageData(recolour(large, large.data, from, to), large.width, large.height), 0, 0);
-    if (isNew) animate(tinted, { opacity: 0 }, { duration: 160, easing: "ease-out" });
+    tintOn(after, picture, to);
+    if (isNew) animate(after, { opacity: 0 }, { duration: 160, easing: "ease-out" });
   });
 };
-const drawAim = () => {
-  const { at, color, to, was } = aiming;
+const tintOn = (canvas, picture, to) => {
+  const { width, height, data } = picture;
+  Object.assign(canvas, { width, height });
+  canvas.getContext("2d").putImageData(new ImageData(recolour(picture, data, to), width, height), 0, 0);
+};
+const drawTint = () => {
+  const { picture, color, to } = tinting;
   const shown = to || color;
-  ring.style.left = `${at.x * 100}%`;
-  ring.style.top = `${at.y * 100}%`;
-  ring.style.setProperty("--found", shown || "#888888");
-  $("#aim-colour").style.background = shown || "none";
-  setText($("#aim-name"), shown ? capital(colourName(shown)) : "No colour yet");
-  setText($("#aim-help"), to ? "Only what’s like the part in the ring changes. Drag it to pick another part." : "Drag the ring onto the clothes, then pick a colour to change them to.");
+  $("#tint-colour").style.background = shown || "none";
+  setText($("#tint-name"), shown ? capital(colourName(shown)) : "No colour yet");
+  setText($("#tint-help"), picture.backdrop ? "Pick a colour for the clothes. The background stays as it is." : "This background isn’t plain, so other things in the same colour can change too.");
   for (const button of $("#tints").children) button.setAttribute("aria-pressed", String(button.dataset.color === to));
-  $("#aim-undo").disabled = !to && color === was.color;
-  $("#aim-any").value = shown || "#888888";
+  $("#tint-undo").disabled = !to;
+  $("#tint-any").value = shown || "#888888";
   paint();
 };
-/** Moves the ring there and takes the colour of what's in it. */
-const aimAt = ({ x, y }) => {
-  const within = (value) => Math.min(1, Math.max(0, value));
-  aiming.at = { x: within(x), y: within(y) };
-  aiming.from = aiming.color = colourAt(aiming.picture, aiming.at, reachOfRing());
-  drawAim();
-};
 const tintTo = (color) => {
-  aiming.from ||= colourAt(aiming.picture, aiming.at, reachOfRing());
-  aiming.to = color;
-  drawAim();
+  tinting.to = color;
+  drawTint();
 };
 
-function stopAim() {
-  if (!aiming) return;
-  aiming = null;
-  isAiming = null;
-  tinted.hidden = true;
-  tinted.width = tinted.height = 0;
-  $("#aim-image").removeAttribute("src");
-  $("#item-form").classList.remove("is-aiming");
+function stopTint() {
+  if (!tinting) return;
+  tinting = null;
+  after.hidden = true;
+  after.width = after.height = 0;
+  $("#tint-image").removeAttribute("src");
+  $("#item-form").classList.remove("is-tinting");
 }
-const startAim = async () => {
+const startTint = async () => {
   const current = editing;
   const { tint } = current;
   // One that was changed already starts from how it was, so changing it again loses nothing.
   const source = tint ? pictureOf({ ...tint.plain, image: current.image }) : shownPicture();
   const shown = shownPicture();
   try {
-    const [picture, large] = await Promise.all([openPicture(source), openPicture(source, PREVIEW_SIDE)]);
-    $("#aim-image").src = source;
-    await $("#aim-image").decode();
-    if (editing !== current || aiming || cropping || shownPicture() !== shown) return;
-    const color = tint ? tint.plain.color : current.color;
-    aiming = { source, picture, large, at: tint?.at, from: tint?.from || null, color, to: tint?.to || null, was: { color } };
+    const picture = await openPicture(source, PREVIEW_SIDE);
+    $("#tint-image").src = source;
+    await $("#tint-image").decode();
+    if (editing !== current || tinting || cropping || shownPicture() !== shown) return;
+    tinting = { source, picture, color: tint ? tint.plain.color : current.color, to: tint?.to || null };
     showMessage("");
     openFold();
-    const { naturalWidth, naturalHeight } = $("#aim-image");
-    $("#aim .crop-stage").style.setProperty("--ratio", naturalWidth / naturalHeight);
-    $("#item-form").classList.add("is-aiming");
-    aiming.was.at = clothesAt(picture, reachOfRing());
-    aiming.at ||= aiming.was.at;
-    drawAim();
+    const { naturalWidth, naturalHeight } = $("#tint-image");
+    $("#tint .crop-stage").style.setProperty("--ratio", naturalWidth / naturalHeight);
+    $("#item-form").classList.add("is-tinting");
+    drawTint();
     const on = $("#tints [aria-pressed='true']");
     $("#tints").scrollLeft = on ? on.offsetLeft - ($("#tints").clientWidth - on.offsetWidth) / 2 : 0;
-    ring.focus({ preventScroll: true });
+    (on || $("#tints").firstChild).focus({ preventScroll: true });
     $("#item-form").scrollTop = 0;
+    // The slow part is done once the view has faded in, so the first colour shows at once.
+    setTimeout(() => { if (tinting?.picture === picture) study(picture); }, 250);
   } catch {
     if (editing !== current) return;
-    stopAim();
+    stopTint();
     showMessage("That picture could not be opened. Try again.");
   }
 };
 
-/** Puts what was picked on the piece: its colour, and its picture in the new one. */
-const finishAim = async () => {
-  if (!aiming || $("#aim-done").disabled) return;
+/** Puts the picked colour on the piece and its picture. */
+const finishTint = async () => {
+  const done = $("#tint-done");
+  if (!tinting || done.disabled) return;
   const current = editing;
-  const { source, at, from, color, to } = aiming;
+  const { source, color, to } = tinting;
   const { tint } = current;
-  const isSame = to === (tint?.to || null) && (!to || from === tint.from);
-  if (!isSame) {
-    const plain = tint?.plain || { picture: current.picture, preview: current.preview, original: current.original, crop: current.crop, color: current.color };
+  if (to !== (tint?.to || null)) {
+    const plain = tint?.plain || { picture: current.picture, preview: current.preview, original: current.original, crop: current.crop, color };
     if (to) {
-      $("#aim-done").disabled = true;
+      done.disabled = true;
       let picture;
       try {
-        const full = await openPicture(source, Math.max($("#aim-image").naturalWidth, $("#aim-image").naturalHeight));
-        const canvas = h("canvas", { width: full.width, height: full.height });
-        canvas.getContext("2d").putImageData(new ImageData(recolour(full, full.data, from, to), full.width, full.height), 0, 0);
+        const canvas = h("canvas");
+        tintOn(canvas, await openPicture(source, Math.max($("#tint-image").naturalWidth, $("#tint-image").naturalHeight)), to);
         picture = await encode(canvas);
       } finally {
-        $("#aim-done").disabled = false;
+        done.disabled = false;
       }
-      if (editing !== current || !aiming) return; // closed or cancelled meanwhile
+      if (editing !== current || !tinting) return; // closed or cancelled meanwhile
       if (tint) forget(current.preview);
       // Cropping it from here on cuts this one.
-      Object.assign(current, { picture, preview: URL.createObjectURL(picture), original: picture, crop: WHOLE, tint: { at, from, to, plain } });
+      Object.assign(current, { picture, preview: URL.createObjectURL(picture), original: picture, crop: WHOLE, color: to, tint: { to, plain } });
     } else {
       forget(current.preview);
       Object.assign(current, plain, { tint: null });
     }
   }
-  if (!to || !isSame) current.color = to || color;
-  if (current.tint) current.tint.plain.color = color;
-  stopAim();
+  stopTint();
   drawPicture();
   drawChoices();
 };
-
-const pointIn = (event) => {
-  const { left, top, width, height } = $("#aim-image").getBoundingClientRect();
-  return { x: (event.clientX - left) / width, y: (event.clientY - top) / height };
-};
-$("#aim").addEventListener("pointerdown", (event) => {
-  if (!aiming || isAiming !== null || event.button) return;
-  event.preventDefault();
-  ring.focus({ preventScroll: true });
-  $("#aim").setPointerCapture(event.pointerId);
-  isAiming = event.pointerId;
-  aimAt(pointIn(event));
-});
-$("#aim").addEventListener("pointermove", (event) => { if (aiming && event.pointerId === isAiming) aimAt(pointIn(event)); });
-for (const type of ["pointerup", "pointercancel"]) $("#aim").addEventListener(type, (event) => { if (event.pointerId === isAiming) isAiming = null; });
-ring.addEventListener("keydown", (event) => {
-  const arrow = ARROWS[event.key];
-  if (event.key === "Enter") { event.preventDefault(); $("#aim-done").click(); }
-  if (!arrow) return;
-  event.preventDefault();
-  aimAt({ x: aiming.at.x + arrow[0] * 0.02, y: aiming.at.y + arrow[1] * 0.02 });
-});
 
 $("#tints").append(...COLOURS.map(([name, color]) => {
   const button = h("button", { type: "button", title: capital(name), ariaLabel: capital(name), onclick: () => tintTo(color) });
@@ -1382,16 +1338,12 @@ $("#tints").append(...COLOURS.map(([name, color]) => {
   button.style.setProperty("--tint", color);
   return button;
 }));
-$("#aim-any").addEventListener("input", (event) => { if (aiming) tintTo(event.target.value); });
-$("#aim-undo").addEventListener("click", () => {
-  Object.assign(aiming, { to: null, from: null, color: aiming.was.color, at: aiming.was.at });
-  drawAim();
-  ring.focus({ preventScroll: true });
-});
+$("#tint-any").addEventListener("input", (event) => { if (tinting) tintTo(event.target.value); });
+$("#tint-undo").addEventListener("click", () => { tintTo(null); $("#tints").firstChild.focus({ preventScroll: true }); });
 const UNCOLOURED = "That colour could not be used. Try again.";
-$("#aim-start").addEventListener("click", startAim);
-$("#aim-cancel").addEventListener("click", () => { stopAim(); $("#aim-start").focus(); });
-$("#aim-done").addEventListener("click", () => finishAim().then(() => $("#aim-start").focus()).catch(() => showMessage(UNCOLOURED)));
+$("#tint-start").addEventListener("click", startTint);
+$("#tint-cancel").addEventListener("click", () => { stopTint(); $("#tint-start").focus(); });
+$("#tint-done").addEventListener("click", () => finishTint().then(() => $("#tint-start").focus()).catch(() => showMessage(UNCOLOURED)));
 
 // ⌘V works anywhere on the page, whether or not the Add window is open.
 document.addEventListener("paste", (event) => {
@@ -1444,7 +1396,7 @@ $("#item-form").addEventListener("submit", async (event) => {
   button.disabled = true;
   button.classList.add("is-busy");
   try {
-    await finishAim().catch(() => { throw new Error(UNCOLOURED); });
+    await finishTint().catch(() => { throw new Error(UNCOLOURED); });
     if (cropping) await finishCrop().catch(() => { throw new Error(UNCROPPED); });
     if (current.picture) {
       current.image = (await request("closet/images", { method: "POST", body: current.picture })).image;
@@ -1470,7 +1422,7 @@ $("#item-form").addEventListener("submit", async (event) => {
 
 $("#item-close").addEventListener("click", leaveSheet);
 setUpSheet(dialog, { leave: leaveSheet, escape: () => {
-  if (cropping) { stopCrop(); $("#crop-start").focus(); } else if (aiming) { stopAim(); $("#aim-start").focus(); } else leaveSheet();
+  if (cropping) { stopCrop(); $("#crop-start").focus(); } else if (tinting) { stopTint(); $("#tint-start").focus(); } else leaveSheet();
 } });
 $("#item-remove").addEventListener("click", () => { dialog.close(); remove(editing.entry); });
 $("#item-skip").addEventListener("click", () => { skipped.add(editing.entry.id); dialog.close(); tagNext(); });
