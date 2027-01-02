@@ -172,9 +172,10 @@ admin sign-in. Each is a name and a pasted picture.
   plain background is traced in from the edges and that turned around, so what's left is the
   piece. Nothing is laid over it: each pixel is taken apart into the cloth's colour, the light
   on it and any shine, and put together again with the new colour. Folds and seams get as
-  dark as they would in that cloth. Prints and stripes that clearly have another colour stay. Along the outline the cloth and the
-  background are worked out from either side and mixed again, which keeps it smooth in
-  compressed pictures. Without a plain background, what looks like the clothes changes.
+  dark as they would in that cloth. Prints and stripes that clearly have another colour stay.
+  Along the outline the cloth and the background are worked out from either side and mixed
+  again, which keeps it smooth in compressed pictures. Without a plain background, what looks
+  like the clothes changes.
 - Until the piece is saved it can be changed again from the original. What's saved is the new
   picture, and the old one is deleted.
 - `closet/brands.mjs` lists the brands offered when adding a piece. A typed brand
@@ -198,9 +199,10 @@ their owners' trademarks and only label the clothes here.
 
 ### How it looks
 
-The clothes are the design. Pictures are multiplied onto a tile, and `evenOut` in
-`closet.js` first lifts a shop's plain pale grey background to white, so it
-disappears. The dark theme keeps a light tile, since dark clothes would vanish
+The clothes are the design. Pictures are multiplied onto a tile, and a
+shop's plain pale grey background is made white first, so it disappears (`whiten` in
+`recolour.mjs`). Only the background is, or off-white clothes would be washed out. New
+pictures are saved that way, and `evenOut` in `closet.js` shows older ones from a copy. The dark theme keeps a light tile, since dark clothes would vanish
 without it. Everything else is neutral, and each screen has one solid button.
 
 It's made for a phone first:

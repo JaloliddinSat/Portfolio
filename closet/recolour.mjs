@@ -6,7 +6,7 @@
 // on it, and some shine on top that has the light's own colour. Those are taken apart, the
 // cloth's colour is swapped, and the same light and shine are put back.
 
-import { clothesColour, labToLinear, linearToLab, read, toByte, traceBackground } from "./colour.mjs?v=20";
+import { clothesColour, labToLinear, linearToLab, read, toByte, traceBackground } from "./colour.mjs?v=21";
 
 const clamp = (value, low = 0, high = 1) => Math.min(high, Math.max(low, value));
 /** 1 up to `full`, 0 from `none` on, and a smooth step between them. */
@@ -20,7 +20,7 @@ const INSIDE = 4; // pixels inside the outline that may have some background mix
 const OUTSIDE = 3; // and outside it, with some of the clothes
 const WIDE = [2.2, 4]; // how far the grain is averaged where the clothes are like the background, and nearly it
 const LIT = 0.6; // the share of the cloth that's no brighter than where it's plainly lit
-const SPECK = 0.01; // the share of the largest part below which another is only noise
+const SPECK = 0.06; // the share of the largest part below which another is noise, or a shop's logo
 
 /** A mask with its marked parts `by` pixels wider on every side, or with a minus that much narrower. */
 const grow = (mask, width, height, by) => {
@@ -136,10 +136,9 @@ const sealed = (background, width, height) => {
   return background.map((isOn, i) => (isOn && open[i] > 3 && !(closed[i] && open[i] < BELOW) ? 1 : 0));
 };
 
-/** What there is to know about a picture before it's given any colour: its outline and its cloth. */
-export const study = (picture) => picture.studied ||= (() => {
+/** Where the piece in a picture is: the plain background turned around. */
+const outlined = (picture) => picture.outline ||= (() => {
   const { width, height, l, a, b, backdrop } = picture;
-  const count = width * height;
   let { background } = picture;
   let seed = read(clothesColour(picture));
   const apart = () => (backdrop ? Math.hypot(seed.l - backdrop.l, seed.a - backdrop.a, seed.b - backdrop.b) : 100);
@@ -150,6 +149,35 @@ export const study = (picture) => picture.studied ||= (() => {
     background = sealed(traceBackground(smooth, clamp(apart() * 0.5, 1.3, 9)).background, width, height);
     seed = read(clothesColour({ ...picture, background }));
   }
+  const piece = withoutSpecks(background.map((isOn) => 1 - isOn), width, height);
+  // Compression leaves its outline ragged, and this is evened out.
+  return { seed, piece, soft: blur(piece, width, height, 2), isPale: apart() < PALE };
+})();
+
+/**
+ * The pixels (RGBA) of a picture from `readPicture` with its plain background made white, so it
+ * blends into a page. The piece itself keeps its light, or off-white clothes would be washed out.
+ */
+export const whiten = (picture, pixels) => {
+  const { l, a, b, backdrop } = picture;
+  const out = Uint8ClampedArray.from(pixels);
+  if (!backdrop) return out;
+  const { soft, isPale } = outlined(picture);
+  const missing = labToLinear(backdrop.l, backdrop.a, backdrop.b).map((value) => 255 / Math.max(1, toByte(value)) - 1);
+  for (let i = 0; i < l.length; i += 1) {
+    // A soft shadow beside darker clothes goes along, less the darker it is, so it has no edge.
+    const grey = isPale ? 0 : fades(Math.hypot(a[i] - backdrop.a, b[i] - backdrop.b), 3, 8) * fades(backdrop.l - l[i], 5, 45);
+    const share = Math.max(1 - clamp((soft[i] - 0.3) / 0.5), grey);
+    if (share > 0) for (let channel = 0; channel < 3; channel += 1) out[i * 4 + channel] = pixels[i * 4 + channel] * (1 + missing[channel] * share);
+  }
+  return out;
+};
+
+/** What there is to know about a picture before it's given any colour: its outline and its cloth. */
+export const study = (picture) => picture.studied ||= (() => {
+  const { width, height, l, a, b, backdrop } = picture;
+  const count = width * height;
+  const { seed, piece, soft } = outlined(picture);
 
   // How much each pixel belongs: as colourful as this cloth would be in that much shadow or
   // light. Shadow can be as dark as it likes, but a lot lighter is a print.
@@ -162,10 +190,7 @@ export const study = (picture) => picture.studied ||= (() => {
     return hue * fades(lighter, 30, 50);
   };
 
-  // The background turned around. Compression leaves its outline ragged, so this is only about
-  // where it is. How it runs exactly comes from the pixels around it.
-  const piece = withoutSpecks(background.map((isOn) => 1 - isOn), width, height);
-  const soft = blur(piece, width, height, 2);
+  // This is only about where the outline is. How it runs exactly comes from the pixels around it.
   const even = Uint8Array.from(soft, (share) => (share > 0.5 ? 1 : 0));
   const inner = backdrop ? grow(even, width, height, -INSIDE) : piece;
   const outer = grow(piece.map((isOn, i) => isOn | even[i]), width, height, OUTSIDE);

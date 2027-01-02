@@ -1,10 +1,10 @@
-import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=20";
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=20";
-import { COLOURS, clothesColour, colourName, hueHex, read, readPicture } from "./colour.mjs?v=20";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=20";
-import { recolour, study } from "./recolour.mjs?v=20";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=20";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=20";
+import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=21";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=21";
+import { COLOURS, clothesColour, colourName, hueHex, read, readPicture } from "./colour.mjs?v=21";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=21";
+import { recolour, study, whiten } from "./recolour.mjs?v=21";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=21";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=21";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -236,15 +236,51 @@ const gotIt = (entry) => {
   });
 };
 
-// Shops use slightly different greys behind their clothes. When a picture's corners
-// are all the same pale grey, this lifts it to white so it blends into the page.
+// Shops use slightly different greys behind their clothes. When a picture's corners are all
+// the same pale grey, that's made white so it blends into the page.
 const corners = h("canvas", { width: 24, height: 24 }).getContext("2d", { willReadFrequently: true });
-const evenOut = ({ target }) => {
-  corners.drawImage(target, 0, 0, 24, 24);
+/** How light the plain pale grey behind a picture is, from 205 to 255, or 0 if there's none. */
+const greyBehind = (picture) => {
+  corners.drawImage(picture, 0, 0, 24, 24);
   const lows = [[0, 0], [23, 0], [0, 23], [23, 23]].map(([x, y]) => Math.min(...corners.getImageData(x, y, 1, 1).data.slice(0, 3)));
   const darkest = Math.min(...lows);
-  const isPlain = darkest >= 205 && Math.max(...lows) - darkest <= 14;
-  target.style.filter = isPlain && darkest < 254 ? `brightness(${(255 / darkest).toFixed(3)})` : "";
+  return darkest >= 205 && Math.max(...lows) - darkest <= 14 ? darkest : 0;
+};
+const NEARLY_WHITE = 250; // from here on brightening all of it doesn't wash out the clothes
+const whitenCanvas = (canvas) => {
+  const grey = greyBehind(canvas);
+  if (!grey || grey >= NEARLY_WHITE) return;
+  const { width, height } = canvas;
+  const context = canvas.getContext("2d");
+  const { data } = context.getImageData(0, 0, width, height);
+  context.putImageData(new ImageData(whiten(readPicture(data, width, height), data), width, height), 0, 0);
+};
+
+// New pictures are saved on white. Older ones get a copy on white to show.
+const COPY_SIDE = 720;
+const copies = new Map(); // a picture's address → its copy's, or a promise of it
+const copyOf = (address) => (typeof copies.get(address) === "string" ? copies.get(address) : address);
+const makeCopy = async (picture) => {
+  const scale = Math.min(1, COPY_SIDE / Math.max(picture.naturalWidth, picture.naturalHeight));
+  const canvas = h("canvas", { width: Math.round(picture.naturalWidth * scale), height: Math.round(picture.naturalHeight * scale) });
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  context.imageSmoothingQuality = "high";
+  context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  whitenCanvas(canvas);
+  return URL.createObjectURL(await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92)));
+};
+/** Puts a loaded picture on white if it isn't yet. */
+const evenOut = async (picture) => {
+  const address = picture.getAttribute("src");
+  const grey = address && !address.startsWith("blob:") ? greyBehind(picture) : 0;
+  picture.style.filter = grey >= NEARLY_WHITE && grey < 254 ? `brightness(${(255 / grey).toFixed(3)})` : "";
+  if (!grey || grey >= NEARLY_WHITE) return;
+  if (!copies.has(address)) copies.set(address, makeCopy(picture));
+  const copy = await copies.get(address);
+  copies.set(address, copy);
+  if (picture.getAttribute("src") !== address) return; // it shows another one by now
+  picture.src = copy;
+  await picture.decode();
 };
 
 const loaded = new Map(); // image → its filter, so one seen before is there at once
@@ -253,8 +289,8 @@ const photo = ({ image, kind }, isNow = false) => {
   if (!image) return h("span", { className: "photo is-blank", innerHTML: kindIcon(kind) });
   const picture = h("img", { alt: "", className: isNow || loaded.has(image) ? "is-in" : "", loading: isNow ? "eager" : "lazy" });
   picture.style.filter = loaded.get(image) || "";
-  picture.onload = (event) => { evenOut(event); loaded.set(image, picture.style.filter); picture.classList.add("is-in"); };
-  picture.src = imageUrl(image);
+  picture.onload = () => evenOut(picture).catch(() => {}).then(() => { loaded.set(image, picture.style.filter); picture.classList.add("is-in"); });
+  picture.src = copyOf(imageUrl(image));
   return h("span", { className: "photo" }, picture);
 };
 
@@ -468,7 +504,7 @@ const swapPhoto = (tile, item, isStill) => {
   next.style.opacity = 0;
   before.at(-1).after(next);
   const picture = next.querySelector("img");
-  Promise.resolve(picture?.decode()).then(() => { if (picture) evenOut({ target: picture }); }).catch(() => {})
+  Promise.resolve(picture?.decode()).then(() => picture && evenOut(picture)).catch(() => {})
     .then(() => { next.style.opacity = ""; return animate(next, { opacity: 0, transform: "scale(0.94)" }).finished; })
     .catch(() => {}).then(clear);
 };
@@ -848,7 +884,8 @@ const renderOutfit = () => {
 
 /* ---------- pictures ---------- */
 
-// Cuts out the cropped part and shrinks it before upload. Clear backgrounds become white.
+// Cuts out the cropped part and shrinks it before upload. Clear and pale grey backgrounds
+// become white.
 const shrink = async (blob, crop = WHOLE) => {
   const url = URL.createObjectURL(blob);
   try {
@@ -868,6 +905,7 @@ const shrink = async (blob, crop = WHOLE) => {
   }
 };
 const encode = async (canvas) => {
+  whitenCanvas(canvas);
   const as = (type) => new Promise((resolve) => canvas.toBlob(resolve, type, 0.86));
   const webp = await as("image/webp");
   return webp?.type === "image/webp" ? webp : await as("image/jpeg"); // Safari can't write WebP
@@ -923,7 +961,7 @@ const drawPicture = () => {
   const source = shownPicture();
   $("#paste-image").hidden = !source;
   $("#paste-image").classList.toggle("is-new", Boolean(editing.preview));
-  if (source) $("#paste-image").src = source;
+  if (source) $("#paste-image").src = copyOf(source);
   else $("#paste-image").removeAttribute("src");
   $("#paste-hint").hidden = Boolean(source);
   $("#paste-button").classList.toggle("has-image", Boolean(source));
@@ -1360,7 +1398,7 @@ document.addEventListener("paste", (event) => {
   }
 });
 
-$("#paste-image").addEventListener("load", evenOut);
+$("#paste-image").addEventListener("load", ({ target }) => evenOut(target).catch(() => {}));
 $("#paste-button").addEventListener("click", async () => {
   if (!navigator.clipboard?.read) { showMessage(onPhone ? "This browser can’t paste pictures. Choose a photo instead." : `Press ${pasteKeys} to paste.`); return; }
   try {

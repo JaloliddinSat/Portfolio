@@ -117,6 +117,32 @@ near(average((x, y) => (x > 5 && x < 95 && y > 46 && y < 54 ? '#6a4730' : '#ffff
   assert.equal(at(photo, 3, 3), at(busy, 3, 3));
 }
 
+// A shop's grey background becomes white, and the clothes on it keep their light
+{
+  const { whiten } = await load('recolour.mjs');
+  const at = (pixels, x, y) => `#${[0, 1, 2].map((i) => pixels[(y * 100 + x) * 4 + i].toString(16).padStart(2, '0')).join('')}`;
+  const isCloth = (x, y) => x >= 20 && x <= 79 && y >= 10 && y <= 89;
+  for (const cloth of ['#f3f0e6', '#e2e0d6', '#d2bd9a', '#1c1c1e', '#c23434']) {
+    const [pixels] = painted((x, y) => (isCloth(x, y) ? cloth : '#e7e6e9'));
+    const out = whiten(readPicture(pixels, 100, 100), pixels);
+    for (const [x, y] of [[50, 50], [25, 15], [74, 84]]) assert.equal(at(out, x, y), cloth, 'the cloth as it was');
+    for (const [x, y] of [[2, 2], [50, 4], [95, 50]]) assert.equal(at(out, x, y), '#ffffff');
+  }
+  // The shop's logo in a corner isn't clothes
+  const [branded] = painted((x, y) => (isCloth(x, y) ? '#efebdf' : x > 3 && x < 14 && y > 3 && y < 8 && x % 3 ? '#1a1a1a' : '#e7e6e9'));
+  const white = whiten(readPicture(branded, 100, 100), branded);
+  const { recolour } = await load('recolour.mjs');
+  const red = recolour(readPicture(white, 100, 100), white, '#c23434');
+  near(at(red, 50, 50), '#c23434', 4);
+  for (const x of [4, 5, 6, 10]) assert.equal(at(red, x, 5), at(white, x, 5));
+  // A soft shadow under dark shoes fades out into the white without a step
+  const grey = (x) => Math.round(231 - 60 * Math.max(0, 1 - (x - 50) / 30)).toString(16);
+  const [shadow] = painted((x, y) => (y < 40 || y > 60 || x < 20 || x > 80 ? '#e7e7e7' : x < 50 ? '#1c1c1e' : `#${grey(x).repeat(3)}`));
+  const shoes = whiten(readPicture(shadow, 100, 100), shadow);
+  const row = Array.from({ length: 34 }, (_, i) => read(at(shoes, 54 + i, 50)).l);
+  assert.ok(row.every((l, i) => !i || (l >= row[i - 1] - 0.3 && l - row[i - 1] < 4)), row.map((l) => l.toFixed(0)).join(' '));
+}
+
 for (const [hex, name] of [['#111113', 'black'], ['#ffffff', 'white'], ['#25365f', 'navy'], ['#6d6f3c', 'olive'], ['#c93a37', 'red'], ['#9a9da1', 'grey']]) assert.equal(colourName(hex), name);
 
 // Scores follow the rules
