@@ -1,11 +1,11 @@
-import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=24";
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=24";
-import { COLOURS, clothesColour, colourName, hueHex, read, readPicture } from "./colour.mjs?v=24";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=24";
-import { recolour, study, whiten } from "./recolour.mjs?v=24";
-import { isPictureLink, shopLink, shopOf } from "./link.mjs?v=24";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=24";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=24";
+import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=25";
+import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=25";
+import { COLOURS, clothesColour, colourName, hueHex, read, readPicture } from "./colour.mjs?v=25";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=25";
+import { recolour, study, whiten } from "./recolour.mjs?v=25";
+import { isPictureLink, shopLink, shopOf } from "./link.mjs?v=25";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=25";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=25";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -23,7 +23,7 @@ const MAX_PICTURE_SIDE = 900;
 const onPhone = matchMedia("(hover: none)").matches;
 const pasteKeys = /Mac/.test(navigator.platform) ? "⌘V" : "Ctrl+V";
 
-let closet = null; // { items, wants }, each entry { id, name, image, kind, color, brand, styles, seasons, link }
+let closet = null; // { items, wants, notes }, notes by type, and each entry { id, name, image, kind, color, brand, styles, seasons, link }
 let tab = "items";
 let style = null; // the style every tab is narrowed to, or null for any
 let dirty = false;
@@ -105,6 +105,8 @@ const EXPIRED = "Your session expired. Sign in again; your changes are kept on t
 const setSaveStatus = (text, state = "") => {
   saveStatus.textContent = text;
   saveStatus.dataset.state = state;
+  // The notes cover the page, so they say it too.
+  $("#shopping-message").textContent = state === "error" ? "Not saved. It tries again when you close this." : "";
 };
 
 // One save at a time; edits made meanwhile go out in the next one.
@@ -325,20 +327,26 @@ const fullName = ({ name, brand }) => (brand ? `${name} (${brand})` : name);
 /** Opens a shop beside the closet, without telling it where the visit came from. */
 const shopAnchor = (link, props) => h("a", { href: link, target: "_blank", rel: "noopener noreferrer", ...props });
 
-const card = (entry) => h("li", {},
-  h("button", { type: "button", className: "card", onclick: () => openEntry(entry) }, photo(entry), cardText(entry)),
+/** Whether it only shows on Clothes because missing ones do. */
+const isAdded = (entry) => tab === "items" && isMissing(entry);
+const card = (entry) => h("li", { className: isAdded(entry) ? "is-missing" : "" },
+  h("button", { type: "button", className: "card", onclick: () => openEntry(entry), ...(isAdded(entry) ? { ariaLabel: spoken(entry) } : {}) }, photo(entry), cardText(entry)),
   tab === "wants" ? h("div", { className: "card-actions" },
     entry.link ? shopAnchor(entry.link, { className: "chip", textContent: "Shop", title: shopOf(entry.link), ariaLabel: `Shop for ${fullName(entry)} at ${shopOf(entry.link)}` }) : null,
     h("button", { type: "button", className: "chip", textContent: "Got it", ariaLabel: `Got it: ${fullName(entry)}`, onclick: () => gotIt(entry) })) : null);
 
 const cards = new Map(); // id → { of, node }, so a picture that stays isn't loaded again
 const cardOf = (entry) => {
-  const of = tab + JSON.stringify(entry);
+  const of = tab + isAdded(entry) + JSON.stringify(entry);
   if (cards.get(entry.id)?.of !== of) cards.set(entry.id, { of, node: card(entry) });
   return cards.get(entry.id).node;
 };
+const countOf = (entries) => {
+  const added = entries.filter(isAdded).length;
+  return added ? [entries.length - added || "", `${added} missing`].filter(Boolean).join(" + ") : String(entries.length);
+};
 const section = ({ label, entries }) => h("section", { className: "group" },
-  h("h2", {}, label, h("span", { textContent: entries.length })), h("ul", { className: "grid" }, ...entries.map(cardOf)));
+  h("h2", {}, label, h("span", { textContent: countOf(entries) })), h("ul", { className: "grid" }, ...entries.map(cardOf)));
 
 /** Makes a change to the list, then lets the cards that moved travel there and new ones arrive. */
 const glide = (change) => {
@@ -355,12 +363,13 @@ const glide = (change) => {
   }
 };
 
-let including = false; // whether outfits may use the Missing list too
+let showing = false; // whether Clothes shows the Missing list too
+let including = false; // whether outfits may use it
 /** What outfits are made of. */
 const pool = () => (including ? [...closet.items, ...closet.wants] : closet.items);
 const isMissing = ({ id }) => closet.wants.some((want) => want.id === id);
 /** What this tab is about. */
-const onTab = () => (tab === "outfits" ? pool() : closet[tab]);
+const onTab = () => (tab === "outfits" ? pool() : tab === "items" && showing ? [...closet.items, ...closet.wants] : closet[tab]);
 
 /** What has no style yet on this tab, in the order it's listed. Outfits only needs the pieces it could wear. */
 const untagged = () => grouped(onTab()).flatMap(({ entries }) => entries)
@@ -425,15 +434,15 @@ const render = () => {
   $("#groups").hidden = onOutfits;
   $("#outfits").hidden = !onOutfits;
   $("#seasons").hidden = !onOutfits || !pool().length;
-  $("#find-colour").hidden = tab !== "wants" || !closet.items.length;
+  drawTips();
   drawInclude();
   if (onOutfits) { renderOutfit(); return; }
   drawMainAction();
-  const shown = closet[tab].filter((entry) => hasStyle(entry, style));
+  const shown = onTab().filter((entry) => hasStyle(entry, style));
   $("#groups").replaceChildren(...grouped(shown).map(section));
   $("#notes").replaceChildren(...[untaggedNote()].filter(Boolean));
   $("#empty").hidden = shown.length > 0;
-  if (closet[tab].length) $("#empty").textContent = `Nothing in ${styleOf(style).label} yet.`;
+  if (onTab().length) $("#empty").textContent = `Nothing in ${styleOf(style).label} yet.`;
   else $("#empty").textContent = tab === "items"
     ? "Nothing here yet. Copy a picture of something you own, then add it."
     : "Nothing missing. Add things you still want to buy.";
@@ -847,6 +856,75 @@ setUpSheet(colours, { leave: () => colours.close() });
 $("#colours-close").addEventListener("click", () => colours.close());
 $("#find-colour").addEventListener("click", openColours);
 
+/* ---------- notes to read in a shop ---------- */
+
+const shopping = $("#shopping");
+const shoppingList = $("#shopping-list");
+let noteTimer = null;
+const saveNotes = () => { clearTimeout(noteTimer); save(); };
+
+const drawTips = () => {
+  $("#tips").hidden = tab !== "wants";
+  $("#find-colour").hidden = !closet.items.length;
+  const noted = KINDS.filter(({ id }) => closet.notes[id]).map(({ label }) => label);
+  setText($("#shopping-what"), !noted.length ? "What to look for in each type" : noted.length < 4 ? inWords(noted) : inWords([...noted.slice(0, 2), `${noted.length - 2} more`]));
+};
+
+/** Makes a note as tall as what's in it, where the browser doesn't by itself. */
+const growNote = (text) => {
+  if (CSS.supports("field-sizing", "content")) return;
+  const { scrollTop } = $("#shopping-notes");
+  text.style.height = "0";
+  text.style.height = `${text.scrollHeight}px`;
+  $("#shopping-notes").scrollTop = scrollTop;
+};
+const noteRow = ({ id, label }) => {
+  const text = h("textarea", { id: `note-${id}`, value: closet.notes[id] || "", maxLength: 2000, rows: 1, placeholder: "What to look for" });
+  text.addEventListener("input", () => {
+    if (text.value.trim()) closet.notes[id] = text.value; else delete closet.notes[id];
+    growNote(text);
+    dirty = true;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(save, 800);
+  });
+  text.addEventListener("blur", saveNotes);
+  const row = h("li", {}, h("label", { htmlFor: text.id, innerHTML: kindIcon(id) }, label), text);
+  row.dataset.at = KINDS.findIndex((kind) => kind.id === id);
+  return row;
+};
+const addNote = (kind, button) => {
+  const row = noteRow(kind);
+  const next = [...shoppingList.children].find(({ dataset }) => Number(dataset.at) > Number(row.dataset.at));
+  shoppingList.insertBefore(row, next || null);
+  button.remove();
+  drawAdding();
+  animate(row, { opacity: 0, transform: "translateY(8px)" });
+  const text = row.querySelector("textarea");
+  growNote(text);
+  text.focus({ preventScroll: true });
+  row.scrollIntoView({ block: "center", behavior: stillness.matches ? "instant" : "smooth" });
+};
+const drawAdding = () => {
+  $("#shopping-about").hidden = shoppingList.childElementCount > 0;
+  $("#shopping-add").hidden = !$("#shopping-kinds").childElementCount;
+};
+$("#open-shopping").addEventListener("click", () => {
+  shoppingList.replaceChildren(...KINDS.filter(({ id }) => closet.notes[id]).map(noteRow));
+  $("#shopping-kinds").replaceChildren(...KINDS.filter(({ id }) => !closet.notes[id]).map((kind) => {
+    const button = h("button", { type: "button", textContent: kind.label, onclick: () => addNote(kind, button) });
+    return button;
+  }));
+  drawAdding();
+  showSheet(shopping);
+  $("#shopping-notes").scrollTop = 0;
+  for (const text of shoppingList.querySelectorAll("textarea")) growNote(text);
+});
+setUpSheet(shopping, { leave: () => shopping.close() });
+$("#shopping-close").addEventListener("click", () => shopping.close());
+shopping.addEventListener("close", () => { saveNotes(); if (closet) drawTips(); });
+// A phone may not come back to a page it put away.
+document.addEventListener("visibilitychange", () => { if (document.hidden && closet && dirty) saveNotes(); });
+
 $("#seasons").append(...SEASONS.map(({ id, label }) => {
   const button = h("button", { type: "button", onclick: () => { if (season === id) return; season = id; setTaking(false); startOver(); render(); } }, steady(label));
   button.dataset.season = id;
@@ -870,6 +948,7 @@ function* bestWithMissing() {
   return best;
 }
 $("#include").addEventListener("click", () => {
+  if (tab === "items") { showing = !showing; glide(render); return; }
   including = !including;
   setTaking(false);
   seen.clear();
@@ -890,9 +969,12 @@ $("#include").addEventListener("click", () => {
 });
 const drawInclude = () => {
   const button = $("#include");
-  button.hidden = tab !== "outfits" || !closet.wants.length;
+  button.hidden = tab === "wants" || !closet.wants.length;
   if (button.hidden) return;
-  button.setAttribute("aria-checked", String(including));
+  const onClothes = tab === "items";
+  button.setAttribute("aria-checked", String(onClothes ? showing : including));
+  setText($("#include-label"), onClothes ? "Show missing clothes" : "Include missing clothes");
+  if (onClothes) { setText($("#include-count"), String(closet.wants.filter((want) => hasStyle(want, style)).length || "None match")); return; }
   const fits = wearable(closet.wants, season, style);
   const count = SLOTS.reduce((sum, slot) => sum + fits[slot].length, 0);
   setText($("#include-count"), count ? String(count) : style ? "None match" : `None for ${seasonName()}`);
@@ -1600,7 +1682,7 @@ function showLogin(message = "") {
   $($("#email").value ? "#password" : "#email").focus();
 }
 
-const adopt = (saved) => { closet = { items: saved?.items || [], wants: saved?.wants || [] }; };
+const adopt = (saved) => { closet = { items: saved?.items || [], wants: saved?.wants || [], notes: saved?.notes || {} }; };
 
 const load = async () => {
   const { closet: saved } = await request("closet");

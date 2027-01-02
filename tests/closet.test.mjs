@@ -11,6 +11,7 @@ const imageB = '22222222-2222-4222-8222-222222222222';
 const closet = {
   items: [{ id: 'a', name: 'Grey jeans', image: imageA, kind: 'jeans', color: '#8c8f93', brand: 'H&M', styles: ['casual', 'business'], seasons: ['fall', 'winter'], link: null }],
   wants: [{ id: 'b', name: 'Black boots', image: null, kind: null, color: null, brand: null, styles: [], seasons: null, link: 'https://www.uniqlo.com/ca/en/products/E1/00?colorDisplayCode=01' }],
+  notes: { pants: 'Mid rise.\n32 x 30', shoes: 'Wide' },
 };
 
 // Validation
@@ -25,9 +26,13 @@ for (const bad of [
   withItem({ seasons: 'winter' }), withItem({ seasons: ['<b>'] }), withItem({ seasons: [5] }), withItem({ seasons: Array(11).fill('winter') }),
   withItem({ link: 5 }), withItem({ link: '' }), withItem({ link: 'uniqlo.com' }), withItem({ link: 'javascript:alert(1)' }), withItem({ link: 'https://' }), withItem({ link: `https://a.test/${'x'.repeat(2000)}` }),
   { items: [closet.items[0]], wants: [closet.items[0]] },
+  ...[[], 'x', 5, { 'bad id': 'x' }, { pants: 5 }, { pants: 'x'.repeat(2001) }].map((notes) => ({ items: [], wants: [], notes })),
 ]) assert.throws(() => validateCloset(bad), undefined, JSON.stringify(bad));
 
 assert.deepEqual(validateCloset(withItem({ styles: ['formal', 'formal'] })).items[0].styles, ['formal']);
+// Notes lose the space around them, and empty ones go
+assert.deepEqual(validateCloset({ items: [], wants: [], notes: { pants: ' a\nb \n', shirt: '  ' } }).notes, { pants: 'a\nb' });
+assert.deepEqual(validateCloset({ items: [], wants: [] }).notes, {});
 // Nobody having picked seasons is not the same as having picked none
 assert.deepEqual(validateCloset(withItem({ seasons: ['fall', 'fall'] })).items[0].seasons, ['fall']);
 assert.deepEqual(validateCloset(withItem({ seasons: [] })).items[0].seasons, []);
@@ -112,9 +117,15 @@ assert.deepEqual(await picture.arrayBuffer(), webp);
 assert.equal((await call('closet/images/..%2F..%2Fresume', 'GET', undefined, cookie)).status, 404);
 assert.equal((await call(`closet/images/${imageB}`, 'GET', undefined, cookie)).status, 404);
 
-const mine = { items: [{ ...closet.items[0], image }], wants: closet.wants };
+const mine = { items: [{ ...closet.items[0], image }], wants: closet.wants, notes: closet.notes };
 assert.equal((await call('closet', 'POST', mine, cookie)).status, 200);
 assert.deepEqual((await (await call('closet', 'GET', undefined, cookie)).json()).closet, { version: 1, ...mine });
+// A page from before notes existed doesn't wipe them, and clearing them all does
+const saved = async () => (await (await call('closet', 'GET', undefined, cookie)).json()).closet;
+await call('closet', 'POST', { items: mine.items, wants: [] }, cookie);
+assert.deepEqual(await saved(), { version: 1, ...mine, wants: [] });
+await call('closet', 'POST', { ...mine, notes: {} }, cookie);
+assert.deepEqual((await saved()).notes, {});
 assert.ok(store.has(CLOSET_KEY) && store.has(CLOSET_IMAGE_PREFIX + image));
 
 // The home screen app stays inside /closet/, and its icons are there at the size they say.

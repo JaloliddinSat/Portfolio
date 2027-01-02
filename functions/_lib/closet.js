@@ -63,11 +63,21 @@ const cleanList = (list, label, ids) => {
   });
 };
 
+// What to look for when shopping, by type.
+const cleanNotes = (notes) => {
+  if (!notes || typeof notes !== "object" || Array.isArray(notes) || Object.keys(notes).length > 50) fail("The notes are not valid.");
+  return Object.fromEntries(Object.entries(notes).flatMap(([kind, note]) => {
+    if (!/^[a-z]{1,20}$/.test(kind) || typeof note !== "string") fail("The notes are not valid.");
+    if (note.length > 2000) fail("A note can be at most 2,000 characters.");
+    return note.trim() ? [[kind, note.trim()]] : [];
+  }));
+};
+
 /** Returns a clean copy of a closet, or throws with a readable message. */
 export const validateCloset = (closet) => {
   if (!closet || typeof closet !== "object" || Array.isArray(closet)) fail("The closet must be an object.");
   const ids = new Set();
-  return { version: 1, items: cleanList(closet.items, "Clothes", ids), wants: cleanList(closet.wants, "Missing", ids) };
+  return { version: 1, items: cleanList(closet.items, "Clothes", ids), wants: cleanList(closet.wants, "Missing", ids), notes: cleanNotes(closet.notes ?? {}) };
 };
 
 /** Deletes pictures nothing uses. They get a day's grace so Undo still works. */

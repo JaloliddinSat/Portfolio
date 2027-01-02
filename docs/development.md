@@ -163,6 +163,11 @@ admin sign-in. Each is a name and a pasted picture.
 - A piece on the Missing list can have the page it's sold on, saved as `link`. Its card then
   has a "Shop" button. `closet/link.mjs` finds the address in what was pasted, and the
   server only takes `http` and `https`. It stays with the piece after "Got it".
+- "Show missing clothes" on Clothes lists the Missing ones among them, faded in a dashed
+  frame. They stay on the Missing list.
+- "Shopping notes" on Missing keeps one note for each type, saved as `notes` (type to text)
+  in the same file. They save as they're typed. A page from before there were notes sends
+  none, so the server then keeps the ones it has.
 - "Crop" on a picture opens the crop box (`closet/crop.mjs`). A picture pasted just
   now is cut from the full-size original; a saved one from its saved copy, since the
   original isn't kept. The colour is worked out again unless it was changed by hand.

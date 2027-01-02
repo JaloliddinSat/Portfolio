@@ -197,6 +197,11 @@ html.theme-fading .theme-toggle .icon { animation: turn-in 320ms var(--ease-arri
 .kind-icon { display: block; width: 100%; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
 .brand-logo { display: block; background: currentColor; -webkit-mask: var(--logo) left center / contain no-repeat; mask: var(--logo) left center / contain no-repeat; }
 .brand-text { max-width: 100%; overflow: hidden; font-size: 0.8125rem; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+/* On Clothes, what's still to buy is an empty place with its picture showing through. */
+.is-missing .card { position: relative; }
+.is-missing .photo { opacity: 0.45; }
+.is-missing .card::before { position: absolute; z-index: 1; inset: 0 0 auto; aspect-ratio: 4 / 5; border: 1.5px dashed color-mix(in srgb, var(--text) 45%, transparent); border-radius: 12px; content: ""; pointer-events: none; }
+.is-missing .card-name { color: var(--muted); }
 .card-actions { display: flex; gap: 6px; margin-top: 12px; }
 .card-actions .chip { flex: 1 1 0; min-width: 0; padding: 0 8px; }
 a.chip { display: grid; color: inherit; text-decoration: none; place-items: center; }
@@ -205,7 +210,7 @@ a.chip { display: grid; color: inherit; text-decoration: none; place-items: cent
 
 /* Lets outfits use what's still to buy. */
 .switch { --give: 1; display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 44px; font-size: 0.875rem; }
-.switch > span:first-child > span { margin-left: 4px; color: var(--muted); }
+#include-count { margin-left: 4px; color: var(--muted); }
 .track { position: relative; flex: none; width: 42px; height: 26px; border-radius: 13px; background: color-mix(in srgb, var(--text) 20%, transparent); transition: background-color var(--answer) ease-out; }
 .track::before { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #ffffff; content: ""; transition: transform var(--move) var(--ease-move), background-color var(--answer) ease-out; }
 [aria-checked="true"] .track { background: var(--solid); }
@@ -284,7 +289,10 @@ a.chip { display: grid; color: inherit; text-decoration: none; place-items: cent
 .tip-text, .tip-text > span { display: block; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
 .tip-text > span + span { margin-top: 2px; color: var(--muted); font-size: 0.8125rem; }
 #swap { width: calc(100% + 16px); margin: 8px -8px 0; }
-#find-colour { width: fit-content; max-width: calc(100% + 16px); margin: 4px -8px 12px; padding-right: 16px; }
+.tips { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 4px -8px 12px; }
+.tips .tip { width: auto; max-width: 100%; padding-right: 16px; }
+#open-shopping .colour { display: grid; background: var(--surface); place-items: center; }
+#open-shopping .icon { width: 24px; height: 24px; }
 #find-colour .colour { background: linear-gradient(90deg, #232f52 33.4%, #d2bd9a 0 66.7%, #6a6c40 0); }
 
 /* Every outfit from the highest score down. The one on show is filled, like any choice. */
@@ -367,6 +375,24 @@ html[data-theme="light"] #picker header::before { background: var(--line); }
 .beside { display: grid; grid-auto-flow: column; grid-auto-columns: 44px; gap: 4px; }
 .beside .photo .mark { top: 0; left: 0; width: 16px; height: 16px; }
 .beside .photo .mark .icon { width: 11px; height: 11px; }
+
+/* Notes by type, each a block that's read and written in the same place. */
+#shopping { display: none; flex-direction: column; max-width: 520px; }
+#shopping[open] { display: flex; }
+#shopping header { flex: none; margin: 0; }
+#shopping-notes { min-height: 0; padding: 0 24px max(24px, env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+#shopping-notes p { padding: 0 0 12px; font-size: 0.875rem; }
+#shopping-about { color: var(--muted); }
+#shopping-list { display: grid; gap: 8px; }
+#shopping-list li { border-radius: 14px; background: var(--surface); }
+#shopping-list label { display: flex; align-items: center; gap: 8px; padding: 12px 16px 0; color: var(--muted); font-size: 0.875rem; }
+#shopping-list .kind-icon { width: 20px; stroke-width: 2.8; }
+#shopping-list li:focus-within label { color: var(--text); }
+#shopping-list textarea { display: block; width: 100%; min-height: 44px; padding: 6px 16px 14px; overflow: hidden; resize: none; border: 0; outline: 0; color: inherit; background: none; font: inherit; font-size: 1rem; line-height: 1.5; field-sizing: content; }
+#shopping-list textarea::placeholder { color: var(--muted); opacity: 1; }
+#shopping-add { margin: 20px 0 8px; font-size: 0.875rem; font-weight: 400; }
+#shopping-list:empty ~ #shopping-add { margin-top: 4px; }
+#shopping-kinds button { flex: 0 0 auto; padding: 0 16px; }
 
 /* What belongs to the picture sits on it. */
 .picture { position: relative; align-self: start; }
@@ -480,7 +506,7 @@ html[data-theme="light"] #picker header::before { background: var(--line); }
 /* ---------- wide: the list stands beside the outfit ---------- */
 
 @media (min-width: 721px) {
-  #colours { max-height: calc(100dvh - 2 * max(24px, 9vh)); }
+  #colours, #shopping { max-height: calc(100dvh - 2 * max(24px, 9vh)); }
   .match { display: grid; grid-template-columns: minmax(0, 62ch) minmax(0, 260px); gap: 0 24px; align-items: start; justify-content: space-between; }
   .match .fold { grid-column: 1 / -1; grid-row: 2; scroll-margin: 0 0 16px; }
   #swap { width: 100%; margin: -4px 0 0; grid-area: 1 / 2; }
@@ -563,6 +589,7 @@ html[data-theme="light"] #picker header::before { background: var(--line); }
   /* One row, cut off at the side to show that there's more. */
   #options { display: flex; padding-bottom: var(--below); }
   #options li { flex: 0 0 106px; }
+  #shopping-notes { padding-right: calc(var(--side) + 4px); padding-left: calc(var(--side) + 4px); }
   .actions .solid { flex: 1; }
   .fields { padding-top: 10px; }
   .is-cropping #crop { --height: calc(100dvh - 172px - env(safe-area-inset-top) - var(--below)); }

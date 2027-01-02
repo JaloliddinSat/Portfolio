@@ -25,9 +25,9 @@
         }
       } catch (_) {}
     </script>
-    <link rel="stylesheet" href="/closet/closet.css?v=24" />
-    <script type="module" src="/closet/theme.mjs?v=24"></script>
-    <script type="module" src="/closet/closet.js?v=24"></script>
+    <link rel="stylesheet" href="/closet/closet.css?v=25" />
+    <script type="module" src="/closet/theme.mjs?v=25"></script>
+    <script type="module" src="/closet/closet.js?v=25"></script>
   </head>
   <body>
     <main class="auth-shell" id="auth-shell">
@@ -75,11 +75,17 @@
       </header>
 
       <main id="main">
-        <button class="tip" type="button" id="find-colour" hidden>
-          <span class="colour" aria-hidden="true"></span>
-          <span class="tip-text"><span>Find the best colour</span><span>For pants or anything else you want to buy</span></span>
-        </button>
-        <button class="switch" type="button" role="switch" id="include" aria-checked="false" hidden><span>Include missing clothes <span id="include-count"></span></span><span class="track" aria-hidden="true"></span></button>
+        <div class="tips" id="tips" hidden>
+          <button class="tip" type="button" id="find-colour" hidden>
+            <span class="colour" aria-hidden="true"></span>
+            <span class="tip-text"><span>Find the best colour</span><span>For pants or anything else you want to buy</span></span>
+          </button>
+          <button class="tip" type="button" id="open-shopping">
+            <span class="colour" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M7.5 4h9a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 9h6M9 12.5h6M9 16h3.5" /></svg></span>
+            <span class="tip-text"><span>Shopping notes</span><span id="shopping-what"></span></span>
+          </button>
+        </div>
+        <button class="switch" type="button" role="switch" id="include" aria-checked="false" hidden><span><span id="include-label"></span> <span id="include-count"></span></span><span class="track" aria-hidden="true"></span></button>
         <p class="empty" id="empty" hidden></p>
         <div id="groups"></div>
         <section id="outfits" aria-label="Outfits" hidden>
@@ -146,6 +152,20 @@
         <p id="colours-about"></p>
         <div id="colours-list"></div>
         <p id="colours-none"></p>
+      </div>
+    </dialog>
+
+    <dialog class="sheet" id="shopping" aria-labelledby="shopping-heading">
+      <header>
+        <h2 id="shopping-heading">Shopping notes</h2>
+        <button class="close-button" type="button" id="shopping-close" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button>
+      </header>
+      <div id="shopping-notes">
+        <p class="message" id="shopping-message" data-state="error" role="status" aria-live="polite"></p>
+        <p id="shopping-about">Write what to look for, like fit, size or fabric, and read it while you shop. It saves as you type.</p>
+        <ul id="shopping-list"></ul>
+        <h3 id="shopping-add">Add a note for</h3>
+        <div class="picks" id="shopping-kinds" role="group" aria-labelledby="shopping-add"></div>
       </div>
     </dialog>
 

@@ -157,7 +157,10 @@ export async function onRequest(context) {
       if (raw.length > MAX_CLOSET_BYTES) return json({ error: "The closet is too large to save." }, 413);
       let closet;
       try {
-        closet = validateCloset(JSON.parse(raw));
+        const sent = JSON.parse(raw);
+        // A page left open since before there were notes doesn't send any, and mustn't wipe them.
+        if (sent && sent.notes === undefined) sent.notes = (await (await env.RESUMES.get(CLOSET_KEY))?.json())?.notes;
+        closet = validateCloset(sent);
       } catch (error) {
         return json({ error: error instanceof SyntaxError ? "Invalid closet request." : error.message }, 400);
       }
