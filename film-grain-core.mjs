@@ -12,9 +12,10 @@
 export const GRAIN_TILE = 180;
 export const GRAIN_FPS = 10;
 // Per-theme grain strength: how opaque a speck gets per unit of distance from
-// the noise's middle value. The canvas is painted at the dark strength and
-// dimmed in light theme by --film-grain-opacity (light / dark).
-export const GRAIN_STRENGTH = { dark: 0.34, light: 0.3092 };
+// the noise's middle value. The canvas is painted at the light strength, the
+// stronger of the two, and dimmed in dark theme by --film-grain-opacity
+// (dark / light).
+export const GRAIN_STRENGTH = { dark: 0.12, light: 0.3092 };
 // Highest backing resolution of the canvas, in device pixels per CSS pixel. The
 // grain keeps its size in CSS pixels either way; a higher ratio draws each
 // speck crisply instead of stretching 1x pixels into soft blocks. 2 matches
@@ -50,9 +51,9 @@ const round = (value) => Number(value.toFixed(4));
 // measure and the grain averages out to nothing on midtones. A uniform alpha
 // would lay a light grey haze over everything instead: at the old 0.11 it
 // lifted black by about 20 levels for 5 levels of visible grain, which washed
-// out the hero. Here black lifts by about 5 levels. Filters
+// out the hero. Here black lifts by about 5 levels at most. Filters
 // run in sRGB so the grey is centred on mid-grey as it looks on screen.
-export function grainTileSvg({ strength = GRAIN_STRENGTH.dark, scale = 1 } = {}) {
+export function grainTileSvg({ strength = GRAIN_STRENGTH.light, scale = 1 } = {}) {
   const size = Math.round(GRAIN_TILE * scale);
   const frequency = round(BASE_FREQUENCY / scale);
   const g = round(strength);

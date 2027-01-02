@@ -649,7 +649,7 @@ html[data-theme="light"] .splat-stage {
    live grain canvas over everything (html.grain-live, see Film finish) the
    wash is plain --bg and the same grain covers both. These fallback colours
    are the page background as it looks with the static grain over it, for when
-   the canvas is not running (dark #12110f -> #161513, light #f3efe7 ->
+   the canvas is not running (dark #12110f -> #131210, light #f3efe7 ->
    #f0ece4). Solid colour +
    opacity-only animation on its own compositor layer, so each frame is a
    layer-opacity change and never a paint. */
@@ -658,7 +658,7 @@ html[data-theme="light"] .splat-stage {
   inset: 0;
   z-index: 3;
   pointer-events: none;
-  background: #161513;
+  background: #131210;
   opacity: var(--hero-light-wash, 0);
   will-change: opacity;
 }
@@ -2830,14 +2830,14 @@ html.theme-fading *::after {
    checks). */
 
 :root {
-  --film-grain-opacity: 1;
-  --film-grain: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'180'%20height%3D'180'%3E%3Cfilter%20id%3D'n'%20color-interpolation-filters%3D'sRGB'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'0.85'%20numOctaves%3D'3'%20stitchTiles%3D'stitch'%20result%3D'l'%2F%3E%3CfeColorMatrix%20in%3D'l'%20values%3D'2%200%200%200%20-.5%202%200%200%200%20-.5%202%200%200%200%20-.5%200%200%200%200%201'%20result%3D'grey'%2F%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'0.425'%20numOctaves%3D'2'%20seed%3D'7'%20stitchTiles%3D'stitch'%20result%3D'c'%2F%3E%3CfeColorMatrix%20in%3D'c'%20values%3D'1%200%200%200%200%200%201%200%200%200%200%200%201%200%200%200%200%200%200%201'%20result%3D'chroma'%2F%3E%3CfeComposite%20in%3D'grey'%20in2%3D'chroma'%20operator%3D'arithmetic'%20k1%3D'0'%20k2%3D'1'%20k3%3D'0.6'%20k4%3D'-0.3'%20result%3D'colour'%2F%3E%3CfeColorMatrix%20in%3D'l'%20values%3D'0%200%200%200%200%200%200%200%200%200%200%200%200%200%200%200.34%200%200%200%20-0.17'%20result%3D'up'%2F%3E%3CfeColorMatrix%20in%3D'l'%20values%3D'0%200%200%200%200%200%200%200%200%200%200%200%200%200%200%20-0.34%200%200%200%200.17'%20result%3D'down'%2F%3E%3CfeComposite%20in%3D'up'%20in2%3D'down'%20operator%3D'arithmetic'%20k1%3D'0'%20k2%3D'1'%20k3%3D'1'%20k4%3D'0'%20result%3D'mask'%2F%3E%3CfeComposite%20in%3D'colour'%20in2%3D'mask'%20operator%3D'in'%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D'100%25'%20height%3D'100%25'%20filter%3D'url(%23n)'%2F%3E%3C%2Fsvg%3E");
+  --film-grain-opacity: 0.3881; /* GRAIN_STRENGTH.dark / .light (0.12 / 0.3092): the canvas is painted with the light tile */
+  --film-grain: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'180'%20height%3D'180'%3E%3Cfilter%20id%3D'n'%20color-interpolation-filters%3D'sRGB'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'0.85'%20numOctaves%3D'3'%20stitchTiles%3D'stitch'%20result%3D'l'%2F%3E%3CfeColorMatrix%20in%3D'l'%20values%3D'2%200%200%200%20-.5%202%200%200%200%20-.5%202%200%200%200%20-.5%200%200%200%200%201'%20result%3D'grey'%2F%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'0.425'%20numOctaves%3D'2'%20seed%3D'7'%20stitchTiles%3D'stitch'%20result%3D'c'%2F%3E%3CfeColorMatrix%20in%3D'c'%20values%3D'1%200%200%200%200%200%201%200%200%200%200%200%201%200%200%200%200%200%200%201'%20result%3D'chroma'%2F%3E%3CfeComposite%20in%3D'grey'%20in2%3D'chroma'%20operator%3D'arithmetic'%20k1%3D'0'%20k2%3D'1'%20k3%3D'0.6'%20k4%3D'-0.3'%20result%3D'colour'%2F%3E%3CfeColorMatrix%20in%3D'l'%20values%3D'0%200%200%200%200%200%200%200%200%200%200%200%200%200%200%200.12%200%200%200%20-0.06'%20result%3D'up'%2F%3E%3CfeColorMatrix%20in%3D'l'%20values%3D'0%200%200%200%200%200%200%200%200%200%200%200%200%200%200%20-0.12%200%200%200%200.06'%20result%3D'down'%2F%3E%3CfeComposite%20in%3D'up'%20in2%3D'down'%20operator%3D'arithmetic'%20k1%3D'0'%20k2%3D'1'%20k3%3D'1'%20k4%3D'0'%20result%3D'mask'%2F%3E%3CfeComposite%20in%3D'colour'%20in2%3D'mask'%20operator%3D'in'%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D'100%25'%20height%3D'100%25'%20filter%3D'url(%23n)'%2F%3E%3C%2Fsvg%3E");
   --film-edges: linear-gradient(to right, rgba(0, 0, 0, 0.32), transparent 17%, transparent 83%, rgba(0, 0, 0, 0.32));
   --film-photo-filter: sepia(0.14) saturate(0.9) contrast(0.93) brightness(1.03);
 }
 
 html[data-theme="light"] {
-  --film-grain-opacity: 0.9094; /* GRAIN_STRENGTH.light / .dark (0.3092 / 0.34): the canvas is painted with the dark tile */
+  --film-grain-opacity: 1;
   --film-grain: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'180'%20height%3D'180'%3E%3Cfilter%20id%3D'n'%20color-interpolation-filters%3D'sRGB'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'0.85'%20numOctaves%3D'3'%20stitchTiles%3D'stitch'%20result%3D'l'%2F%3E%3CfeColorMatrix%20in%3D'l'%20values%3D'2%200%200%200%20-.5%202%200%200%200%20-.5%202%200%200%200%20-.5%200%200%200%200%201'%20result%3D'grey'%2F%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'0.425'%20numOctaves%3D'2'%20seed%3D'7'%20stitchTiles%3D'stitch'%20result%3D'c'%2F%3E%3CfeColorMatrix%20in%3D'c'%20values%3D'1%200%200%200%200%200%201%200%200%200%200%200%201%200%200%200%200%200%200%201'%20result%3D'chroma'%2F%3E%3CfeComposite%20in%3D'grey'%20in2%3D'chroma'%20operator%3D'arithmetic'%20k1%3D'0'%20k2%3D'1'%20k3%3D'0.6'%20k4%3D'-0.3'%20result%3D'colour'%2F%3E%3CfeColorMatrix%20in%3D'l'%20values%3D'0%200%200%200%200%200%200%200%200%200%200%200%200%200%200%200.3092%200%200%200%20-0.1546'%20result%3D'up'%2F%3E%3CfeColorMatrix%20in%3D'l'%20values%3D'0%200%200%200%200%200%200%200%200%200%200%200%200%200%200%20-0.3092%200%200%200%200.1546'%20result%3D'down'%2F%3E%3CfeComposite%20in%3D'up'%20in2%3D'down'%20operator%3D'arithmetic'%20k1%3D'0'%20k2%3D'1'%20k3%3D'1'%20k4%3D'0'%20result%3D'mask'%2F%3E%3CfeComposite%20in%3D'colour'%20in2%3D'mask'%20operator%3D'in'%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D'100%25'%20height%3D'100%25'%20filter%3D'url(%23n)'%2F%3E%3C%2Fsvg%3E");
   --film-edges: linear-gradient(to right, rgba(70, 50, 30, 0.1), transparent 17%, transparent 83%, rgba(70, 50, 30, 0.1));
 }

@@ -1,5 +1,5 @@
 import { HERO_OVERLAYS, overlayOpacity, overlayBackground, backdropColor } from './splat-overlay-core.mjs?v=7';
-import { GRAIN_TILE, createGrainLoop, grainOffsets, grainPixelRatio, grainTileSvg } from './film-grain-core.mjs?v=4';
+import { GRAIN_TILE, createGrainLoop, grainOffsets, grainPixelRatio, grainTileSvg } from './film-grain-core.mjs?v=5';
 
 const portfolioDiagnostics = window.__portfolioDiagnostics;
 
@@ -5097,13 +5097,14 @@ const initThemeToggle = () => {
 
 
 // Live film grain (film-grain-core.mjs). One fixed canvas above the whole page,
-// hero and photos included, painted once with the static grain tile. It
-// shimmers by jumping its transform between offsets inside one tile from a
-// GRAIN_FPS interval, which is a composite with no layout or repaint. The
-// interval stops while the page is hidden, under reduced motion and with data
-// saver on; the canvas then stays as still grain. Until the canvas is painted,
-// and without JS, the static grain in body's background stands in, and
-// html.grain-live swaps one for the other in a single step.
+// hero and photos included, painted once with the light theme's grain tile and
+// dimmed in dark theme by --film-grain-opacity. It shimmers by jumping its
+// transform between offsets inside one tile from a GRAIN_FPS interval, which is
+// a composite with no layout or repaint. The interval stops while the page is
+// hidden, under reduced motion and with data saver on; the canvas then stays as
+// still grain. Until the canvas is painted, and without JS, the static grain in
+// body's background stands in, and html.grain-live swaps one for the other in a
+// single step.
 const initFilmGrain = async () => {
   const root = document.documentElement;
   const canvas = document.createElement("canvas");
