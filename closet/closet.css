@@ -108,8 +108,9 @@ button:active:not(:disabled), .tool:active { transform: scale(var(--give, 0.96))
 .row:not(:first-child)::before { position: absolute; top: 0; right: 0; left: 16px; height: 1px; background: var(--line); content: ""; }
 .row > :first-child { color: var(--muted); font-size: 0.875rem; }
 .row input { grid-column: 2 / -1; width: 100%; height: 54px; padding: 0; border: 0; outline: 0; background: none; font-size: 1rem; }
-#link-row input { grid-column: 2; text-overflow: ellipsis; }
-#link-open { display: grid; height: 54px; color: var(--text); margin-right: -16px; padding: 0 16px; font-size: 0.875rem; text-underline-offset: 3px; align-items: center; }
+#links .row::before { position: absolute; top: 0; right: 0; left: 16px; height: 1px; background: var(--line); content: ""; }
+#links input { grid-column: 2; text-overflow: ellipsis; }
+#links a { display: grid; height: 54px; color: var(--text); margin-right: -16px; padding: 0 16px; font-size: 0.875rem; text-underline-offset: 3px; align-items: center; }
 input::placeholder { color: var(--muted); opacity: 1; }
 .row:focus-within > :first-child { color: var(--text); }
 .row:focus-visible { border-radius: 14px; outline-offset: -2px; }
@@ -191,7 +192,7 @@ html.theme-fading .theme-toggle .icon { animation: turn-in 320ms var(--ease-arri
 
 .card-text { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; align-items: start; min-width: 0; }
 .card-name { line-height: 1.35; overflow-wrap: anywhere; }
-.card-text > .brand-logo, .card-text > .brand-text { grid-column: 1; color: var(--muted); }
+.card-brands { display: flex; flex-wrap: wrap; grid-column: 1; gap: 7px 12px; align-items: center; min-width: 0; color: var(--muted); }
 .swatch { flex: none; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 20%, transparent); }
 .card-text .swatch { margin-top: 3px; }
 .kind-icon { display: block; width: 100%; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -376,6 +377,15 @@ html[data-theme="light"] #picker header::before { background: var(--line); }
 .beside .photo .mark { top: 0; left: 0; width: 16px; height: 16px; }
 .beside .photo .mark .icon { width: 11px; height: 11px; }
 
+/* A piece's shops. */
+#shops { height: fit-content; max-width: 420px; }
+#shops header { margin: 0; }
+#shops h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#shops-list { display: grid; gap: 6px; max-height: 60dvh; padding: 0 20px max(20px, env(safe-area-inset-bottom)); overflow-y: auto; }
+.shop { display: grid; align-content: center; min-height: 54px; padding: 8px 16px; border-radius: 14px; color: inherit; background: var(--surface); text-decoration: none; }
+.shop > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shop > span + span { color: var(--muted); font-size: 0.8125rem; }
+
 /* Notes by type, each a block that's read and written in the same place. */
 #shopping { display: none; flex-direction: column; max-width: 520px; }
 #shopping[open] { display: flex; }
@@ -461,6 +471,7 @@ html[data-theme="light"] #picker header::before { background: var(--line); }
 .kinds button { --give: 0.93; display: grid; gap: 4px; padding: 9px 0 8px; font-size: 0.6875rem; line-height: 1.3; text-align: center; justify-items: center; }
 .kinds .kind-icon { width: 28px; stroke-width: 2.4; }
 #item-brand { width: calc(100% - 24px); height: 44px; margin: 2px 12px 0; padding: 0 14px; border: 0; border-radius: 10px; outline-offset: -2px; background: color-mix(in srgb, var(--text) 7%, transparent); font-size: 1rem; }
+#brand-value { flex-wrap: wrap; gap: 10px 14px; padding: 12px 0; }
 .brands { display: flex; flex-wrap: wrap; gap: 2px; max-height: 196px; padding: 8px 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .brands button { --give: 0.93; display: grid; flex: 1 0 auto; min-width: 58px; height: 44px; padding: 0 10px; place-items: center; }
 .kinds button, .brands button { border-radius: 10px; color: var(--muted); }
@@ -589,7 +600,7 @@ html[data-theme="light"] #picker header::before { background: var(--line); }
   /* One row, cut off at the side to show that there's more. */
   #options { display: flex; padding-bottom: var(--below); }
   #options li { flex: 0 0 106px; }
-  #shopping-notes { padding-right: calc(var(--side) + 4px); padding-left: calc(var(--side) + 4px); }
+  #shopping-notes, #shops-list { padding-right: calc(var(--side) + 4px); padding-left: calc(var(--side) + 4px); }
   .actions .solid { flex: 1; }
   .fields { padding-top: 10px; }
   .is-cropping #crop { --height: calc(100dvh - 172px - env(safe-area-inset-top) - var(--below)); }

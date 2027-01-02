@@ -6,6 +6,7 @@ export const MAX_CLOSET_BYTES = 512 * 1024;
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
 const MAX_ENTRIES = 500;
+const MOST_EACH = 10; // brands or links of one piece
 const UNUSED_IMAGE_MS = 24 * 60 * 60 * 1000;
 const IMAGE_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -48,8 +49,10 @@ const cleanList = (list, label, ids) => {
     if (kind !== null && (typeof kind !== "string" || !/^[a-z]{1,20}$/.test(kind))) fail(`The type of ${name} is not valid.`);
     const color = entry.color ?? null;
     if (color !== null && (typeof color !== "string" || !/^#[0-9a-f]{6}$/.test(color))) fail(`The colour of ${name} is not valid.`);
-    const brand = entry.brand ?? null;
-    if (brand !== null && (typeof brand !== "string" || !brand.trim() || brand.length > 40)) fail(`The brand of ${name} needs to be at most 40 characters.`);
+    // There used to be one brand and one link, as `brand` and `link`.
+    const brands = entry.brands ?? [entry.brand].filter((brand) => brand != null);
+    if (!Array.isArray(brands) || brands.length > MOST_EACH) fail(`${name} can have at most ${MOST_EACH} brands.`);
+    if (brands.some((brand) => typeof brand !== "string" || !brand.trim() || brand.length > 40)) fail(`The brands of ${name} need to be at most 40 characters.`);
     // How dressy it is, as short ids. A piece can suit several styles.
     const styles = entry.styles ?? [];
     if (!isIdList(styles)) fail(`The style of ${name} is not valid.`);
@@ -57,9 +60,10 @@ const cleanList = (list, label, ids) => {
     const seasons = entry.seasons ?? null;
     if (seasons !== null && !isIdList(seasons)) fail(`The seasons of ${name} are not valid.`);
     // Where it's sold.
-    const link = entry.link ?? null;
-    if (link !== null && !isLink(link)) fail(`The link of ${name} is not valid.`);
-    return { id: entry.id, name, image, kind, color, brand: brand && brand.trim(), styles: [...new Set(styles)], seasons: seasons && [...new Set(seasons)], link };
+    const links = entry.links ?? [entry.link].filter((link) => link != null);
+    if (!Array.isArray(links) || links.length > MOST_EACH) fail(`${name} can have at most ${MOST_EACH} links.`);
+    if (!links.every(isLink)) fail(`A link of ${name} is not valid.`);
+    return { id: entry.id, name, image, kind, color, brands: [...new Set(brands.map((brand) => brand.trim()))], styles: [...new Set(styles)], seasons: seasons && [...new Set(seasons)], links: [...new Set(links)] };
   });
 };
 

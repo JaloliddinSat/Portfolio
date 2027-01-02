@@ -9,8 +9,8 @@ const { onRequest: admin } = await load('functions/api/admin/[[path]].js');
 const imageA = '11111111-1111-4111-8111-111111111111';
 const imageB = '22222222-2222-4222-8222-222222222222';
 const closet = {
-  items: [{ id: 'a', name: 'Grey jeans', image: imageA, kind: 'jeans', color: '#8c8f93', brand: 'H&M', styles: ['casual', 'business'], seasons: ['fall', 'winter'], link: null }],
-  wants: [{ id: 'b', name: 'Black boots', image: null, kind: null, color: null, brand: null, styles: [], seasons: null, link: 'https://www.uniqlo.com/ca/en/products/E1/00?colorDisplayCode=01' }],
+  items: [{ id: 'a', name: 'Grey jeans', image: imageA, kind: 'jeans', color: '#8c8f93', brands: ['H&M', 'Uniqlo'], styles: ['casual', 'business'], seasons: ['fall', 'winter'], links: [] }],
+  wants: [{ id: 'b', name: 'Black boots', image: null, kind: null, color: null, brands: [], styles: [], seasons: null, links: ['https://www.uniqlo.com/ca/en/products/E1/00?colorDisplayCode=01', 'https://www2.hm.com/p'] }],
   notes: { pants: 'Mid rise.\n32 x 30', shoes: 'Wide' },
 };
 
@@ -21,10 +21,10 @@ for (const bad of [
   null, [], {}, { items: [], wants: 'x' }, withItem({ id: 'bad id!' }), withItem({ name: '  ' }), withItem({ name: 'x'.repeat(81) }),
   withItem({ image: '../resume/resume.pdf' }), withItem({ image: 'https://example.com/a.jpg' }), withItem({ image: 5 }),
   withItem({ kind: '<svg>' }), withItem({ color: 'red' }), withItem({ color: 'url(x)' }), withItem({ color: '#FFF' }),
-  withItem({ brand: 5 }), withItem({ brand: '  ' }), withItem({ brand: 'x'.repeat(41) }),
+  ...[5, 'H&M', [5], ['  '], ['x'.repeat(41)], Array(11).fill('x')].map((brands) => withItem({ brands })),
   withItem({ styles: 'casual' }), withItem({ styles: ['<b>'] }), withItem({ styles: [5] }), withItem({ styles: Array(11).fill('casual') }),
   withItem({ seasons: 'winter' }), withItem({ seasons: ['<b>'] }), withItem({ seasons: [5] }), withItem({ seasons: Array(11).fill('winter') }),
-  withItem({ link: 5 }), withItem({ link: '' }), withItem({ link: 'uniqlo.com' }), withItem({ link: 'javascript:alert(1)' }), withItem({ link: 'https://' }), withItem({ link: `https://a.test/${'x'.repeat(2000)}` }),
+  ...[5, 'https://a.test/', [5], [''], ['uniqlo.com'], ['https://a.test/', 'javascript:alert(1)'], ['https://'], [`https://a.test/${'x'.repeat(2000)}`], Array(11).fill('https://a.test/')].map((links) => withItem({ links })),
   { items: [closet.items[0]], wants: [closet.items[0]] },
   ...[[], 'x', 5, { 'bad id': 'x' }, { pants: 5 }, { pants: 'x'.repeat(2001) }].map((notes) => ({ items: [], wants: [], notes })),
 ]) assert.throws(() => validateCloset(bad), undefined, JSON.stringify(bad));
@@ -38,10 +38,16 @@ assert.deepEqual(validateCloset(withItem({ seasons: ['fall', 'fall'] })).items[0
 assert.deepEqual(validateCloset(withItem({ seasons: [] })).items[0].seasons, []);
 
 // Things saved before types, colours, brands, styles, seasons and links existed still load
-assert.deepEqual(validateCloset({ items: [{ id: 'a', name: 'Old', image: null }], wants: [] }).items[0], { id: 'a', name: 'Old', image: null, kind: null, color: null, brand: null, styles: [], seasons: null, link: null });
+assert.deepEqual(validateCloset({ items: [{ id: 'a', name: 'Old', image: null }], wants: [] }).items[0], { id: 'a', name: 'Old', image: null, kind: null, color: null, brands: [], styles: [], seasons: null, links: [] });
+// and so do the ones with a single brand and link
+const single = { items: [{ id: 'a', name: 'Old', image: null, brand: ' Zara ', link: 'https://a.test/p' }, { id: 'b', name: 'Older', image: null, brand: null, link: null }], wants: [] };
+assert.deepEqual(validateCloset(single).items.map(({ brands, links }) => [brands, links]), [[['Zara'], ['https://a.test/p']], [[], []]]);
+assert.ok(!('brand' in validateCloset(single).items[0]) && !('link' in validateCloset(single).items[0]));
+assert.throws(() => validateCloset({ items: [{ ...single.items[0], link: 'javascript:alert(1)' }], wants: [] }));
+assert.deepEqual(validateCloset(withItem({ brands: ['Zara', 'Zara '], links: ['https://a.test/', 'https://a.test/'] })).items.map(({ brands, links }) => [brands, links]), [[['Zara'], ['https://a.test/']]]);
 
 // Links: what's pasted or typed becomes one web address, and nothing else gets through
-const { isPictureLink, shopLink, shopOf } = await load('closet/link.mjs');
+const { isPictureLink, pageOf, shopLink, shopOf } = await load('closet/link.mjs');
 for (const [text, link] of [
   ['https://www.uniqlo.com/ca/en/products/E1/00?a=1&b=2', 'https://www.uniqlo.com/ca/en/products/E1/00?a=1&b=2'],
   ['  http://shop.test/p  ', 'http://shop.test/p'],
@@ -54,7 +60,9 @@ assert.equal(shopOf('https://www2.hm.com/p'), 'hm.com');
 assert.equal(shopOf('https://shop.test/p'), 'shop.test');
 assert.equal(isPictureLink('https://image.uniqlo.com/goods_69.jpg?width=494'), true);
 assert.equal(isPictureLink('https://www.uniqlo.com/ca/en/products/E1/00'), false);
-for (const { link } of closet.wants) assert.equal(shopLink(link), link);
+for (const link of closet.wants[0].links) assert.equal(shopLink(link), link);
+assert.equal(pageOf('https://a.test/p/1?c=2'), '/p/1?c=2');
+assert.match(pageOf(`https://a.test/${'x'.repeat(60)}?colour=09`), /^….{34}colour=09$/);
 
 // Pictures are recognised by their bytes, not by what they claim to be
 const bytes = (...parts) => new Uint8Array(parts.flatMap((part) => (typeof part === 'string' ? [...part].map((c) => c.charCodeAt(0)) : part))).buffer;

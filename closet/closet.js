@@ -1,11 +1,11 @@
-import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=26";
-import { brandsFor, findBrand, logoSize } from "./brands.mjs?v=26";
-import { COLOURS, clothesColour, colourName, hueHex, read, readPicture } from "./colour.mjs?v=26";
-import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=26";
-import { recolour, study, whiten } from "./recolour.mjs?v=26";
-import { isPictureLink, shopLink, shopOf } from "./link.mjs?v=26";
-import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=26";
-import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=26";
+import { RED, bestColours, bestSwap, optionsFor, placeOnWheel, typesToCompare, worthAdding } from "./advice.mjs?v=27";
+import { brandKey, brandsFor, findBrand, logoSize } from "./brands.mjs?v=27";
+import { COLOURS, clothesColour, colourName, hueHex, read, readPicture } from "./colour.mjs?v=27";
+import { WHOLE, dragBox, gripAt, isWhole } from "./crop.mjs?v=27";
+import { recolour, study, whiten } from "./recolour.mjs?v=27";
+import { isPictureLink, pageOf, shopLink, shopOf } from "./link.mjs?v=27";
+import { KINDS, grouped, kindIcon, kindOf } from "./kinds.mjs?v=27";
+import { SEASONS, SLOTS, STYLES, explain, gaps, hasStyle, keyOf, makeOutfit, overshadows, rankOutfits, recipeOf, scoreOutfit, seasonNow, seasonOf, seasonsOf, styleOf, topsWith, verdict, wearable } from "./outfits.mjs?v=27";
 
 const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
@@ -16,14 +16,14 @@ const saveStatus = $("#save-status");
 const dialog = $("#item-dialog");
 const nameInput = $("#item-name");
 const brandInput = $("#item-brand");
-const linkInput = $("#item-link");
+const linkBox = $("#links");
 const itemMessage = $("#item-message");
 
 const MAX_PICTURE_SIDE = 900;
 const onPhone = matchMedia("(hover: none)").matches;
 const pasteKeys = /Mac/.test(navigator.platform) ? "⌘V" : "Ctrl+V";
 
-let closet = null; // { items, wants, notes }, notes by type, and each entry { id, name, image, kind, color, brand, styles, seasons, link }
+let closet = null; // { items, wants, notes }, notes by type, and each entry { id, name, image, kind, color, brands, styles, seasons, links }
 let tab = "items";
 let style = null; // the style every tab is narrowed to, or null for any
 let dirty = false;
@@ -316,23 +316,29 @@ const brandMark = (brand, scale = 1) => {
   return mark;
 };
 
-// The name and its colour, then the brand.
-const cardText = ({ name, brand, color }) => h("span", { className: "card-text" },
+// The name and its colour, then the brands.
+const cardText = ({ name, brands, color }) => h("span", { className: "card-text" },
   h("span", { className: "card-name", textContent: name }),
   color ? swatch(color) : h("span"),
-  brand ? brandMark(brand) : null);
+  brands.length ? h("span", { className: "card-brands" }, ...brands.map((brand) => brandMark(brand))) : null);
 // Tells apart pieces that share a name where there's no picture beside them.
-const fullName = ({ name, brand }) => (brand ? `${name} (${brand})` : name);
+const fullName = ({ name, brands }) => (brands.length ? `${name} (${brands.join(", ")})` : name);
 
 /** Opens a shop beside the closet, without telling it where the visit came from. */
-const shopAnchor = (link, props) => h("a", { href: link, target: "_blank", rel: "noopener noreferrer", ...props });
+const shopAnchor = (link, props, ...children) => h("a", { href: link, target: "_blank", rel: "noopener noreferrer", ...props }, ...children);
+/** Goes to the shop of a piece, or lists its shops when there are more. */
+const shopButton = (entry, props) => {
+  const [link, ...more] = entry.links;
+  return more.length ? h("button", { type: "button", ariaLabel: `Shops for ${fullName(entry)}`, onclick: () => openShops(entry), ...props })
+    : shopAnchor(link, { title: shopOf(link), ariaLabel: `Shop for ${fullName(entry)} at ${shopOf(link)}`, ...props });
+};
 
 /** Whether it only shows on Clothes because missing ones do. */
 const isAdded = (entry) => tab === "items" && isMissing(entry);
 const card = (entry) => h("li", { className: isAdded(entry) ? "is-missing" : "" },
   h("button", { type: "button", className: "card", onclick: () => openEntry(entry), ...(isAdded(entry) ? { ariaLabel: spoken(entry) } : {}) }, photo(entry), cardText(entry)),
   tab === "wants" ? h("div", { className: "card-actions" },
-    entry.link ? shopAnchor(entry.link, { className: "chip", textContent: "Shop", title: shopOf(entry.link), ariaLabel: `Shop for ${fullName(entry)} at ${shopOf(entry.link)}` }) : null,
+    entry.links.length ? shopButton(entry, { className: "chip", textContent: "Shop" }) : null,
     h("button", { type: "button", className: "chip", textContent: "Got it", ariaLabel: `Got it: ${fullName(entry)}`, onclick: () => gotIt(entry) })) : null);
 
 const cards = new Map(); // id → { of, node }, so a picture that stays isn't loaded again
@@ -856,6 +862,20 @@ setUpSheet(colours, { leave: () => colours.close() });
 $("#colours-close").addEventListener("click", () => colours.close());
 $("#find-colour").addEventListener("click", openColours);
 
+/* ---------- the shops of one piece ---------- */
+
+const shops = $("#shops");
+const openShops = (entry) => {
+  const names = entry.links.map(shopOf);
+  setText($("#shops-for"), `for ${entry.name}`);
+  $("#shops-list").replaceChildren(...entry.links.map((link, index) => h("li", {}, shopAnchor(link, { className: "shop" },
+    h("span", { textContent: names[index] }),
+    names.indexOf(names[index]) !== names.lastIndexOf(names[index]) ? h("span", { textContent: pageOf(link) }) : null))));
+  showSheet(shops);
+};
+setUpSheet(shops, { leave: () => shops.close() });
+$("#shops-close").addEventListener("click", () => shops.close());
+
 /* ---------- notes to read in a shop ---------- */
 
 const shopping = $("#shopping");
@@ -979,7 +999,7 @@ const drawInclude = () => {
   const count = SLOTS.reduce((sum, slot) => sum + fits[slot].length, 0);
   setText($("#include-count"), count ? String(count) : style ? "None match" : `None for ${seasonName()}`);
 };
-/** What of this outfit is still to buy: each opens its shop, or its Edit sheet when it has no link yet. */
+/** What of this outfit is still to buy: each opens its shops, or its Edit sheet when it has no link yet. */
 const drawToBuy = (pieces) => {
   const line = $("#to-buy");
   const wanted = SLOTS.map((slot) => pieces[slot]).filter((item) => item && isMissing(item));
@@ -987,8 +1007,8 @@ const drawToBuy = (pieces) => {
   line.hidden = !including || !closet.wants.length;
   if (line.dataset.of === of) return;
   line.dataset.of = of;
-  line.replaceChildren(...(wanted.length ? ["To buy: ", ...wanted.flatMap((item, index) => [index ? ", " : "", item.link
-    ? shopAnchor(item.link, { textContent: item.name, title: shopOf(item.link), ariaLabel: `Shop for ${fullName(item)} at ${shopOf(item.link)}` })
+  line.replaceChildren(...(wanted.length ? ["To buy: ", ...wanted.flatMap((item, index) => [index ? ", " : "", item.links.length
+    ? shopButton(item, { textContent: item.name })
     : h("button", { type: "button", textContent: item.name, ariaLabel: `Edit ${fullName(item)}, which has no link yet`, onclick: () => openEntry(item) })])] : ["You own all of this."]));
 };
 
@@ -1213,32 +1233,51 @@ $("#item-seasons").append(...SEASONS.map(({ id, label }) => {
 }));
 $("#item-colour").addEventListener("input", (event) => { editing.color = event.target.value; drawChoices(); });
 
-// The logos: brands already in the closet first, narrowed by what's typed.
-const drawBrands = (typed = "") => {
-  const owned = [...closet.items, ...closet.wants].map(({ brand }) => brand).filter(Boolean);
-  const brands = brandsFor(owned, typed);
-  $("#item-brands").replaceChildren(...brands.map(({ label }) => {
-    const button = h("button", { type: "button", ariaLabel: label, title: label, onclick: () => {
-      const isOn = button.getAttribute("aria-pressed") === "true";
-      brandInput.value = isOn ? "" : label;
-      markBrand();
-      if (!isOn) foldSoon("brand");
-    } }, brandMark(label, 1.3));
+// The logos: the picked ones first, then brands already in the closet, narrowed by what's typed.
+const MOST_EACH = 10; // brands or links of one piece
+const offeredBrands = (typed = "") => brandsFor([...closet.items, ...closet.wants].flatMap(({ brands }) => brands).concat(editing.brands), typed);
+const hasBrand = (key) => editing.brands.some((brand) => brandKey(brand) === key);
+const toggleBrand = (label) => {
+  const key = brandKey(label);
+  if (!hasBrand(key) && editing.brands.length === MOST_EACH) { showMessage(`A piece can have up to ${MOST_EACH} brands.`); return; }
+  editing.brands = hasBrand(key) ? editing.brands.filter((brand) => brandKey(brand) !== key) : [...editing.brands, label];
+  showMessage("");
+  // What was typed has done its work. Otherwise everything stays where it is, to pick another.
+  if (brandInput.value) { brandInput.value = ""; drawBrands(); } else markBrands();
+};
+/** The brand that was typed: one in the list, the only one left in it, or a new one. */
+const typedBrand = () => {
+  const typed = brandInput.value.trim();
+  const found = offeredBrands(typed);
+  return { label: (found.find(({ key }) => key === brandKey(typed)) || (found.length === 1 && found[0]))?.label || typed, isSure: found.length < 2 || found.some(({ key }) => key === brandKey(typed)) };
+};
+const drawBrands = () => {
+  const typed = brandInput.value.trim();
+  const found = offeredBrands(typed);
+  const buttons = [...found.filter(({ key }) => hasBrand(key)), ...found.filter(({ key }) => !hasBrand(key))].map(({ key, label }) => {
+    const button = h("button", { type: "button", ariaLabel: label, title: label, onclick: () => toggleBrand(label) }, brandMark(label, 1.3));
+    button.dataset.key = key;
     return button;
-  }));
-  $("#item-brands").hidden = !brands.length;
+  });
+  if (typed && !found.some(({ key }) => key === brandKey(typed))) buttons.push(h("button", { type: "button", textContent: `Add “${typed}”`, onclick: () => toggleBrand(typed) }));
+  $("#item-brands").replaceChildren(...buttons);
   $("#item-brands").scrollTop = 0;
-  $("#brand-hint").hidden = brands.length > 0;
-  markBrand();
+  markBrands();
 };
-const markBrand = () => {
-  const label = findBrand(brandInput.value)?.label || brandInput.value.trim();
-  for (const button of $("#item-brands").children) button.setAttribute("aria-pressed", String(button.title === label));
-  $("#brand-value").classList.toggle("is-unset", !label);
-  $("#brand-value").replaceChildren(label ? brandMark(label, 1.2) : "Optional");
+const markBrands = () => {
+  for (const button of $("#item-brands").children) if (button.dataset.key) button.setAttribute("aria-pressed", String(hasBrand(button.dataset.key)));
+  const { brands } = editing;
+  $("#brand-value").classList.toggle("is-unset", !brands.length);
+  $("#brand-value").replaceChildren(...(brands.length ? brands.map((brand) => brandMark(brand, 1.2)) : ["Optional"]));
 };
-brandInput.addEventListener("input", () => drawBrands(brandInput.value));
-brandInput.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); openFold(); $("#brand-row").focus({ preventScroll: true }); } });
+brandInput.addEventListener("input", drawBrands);
+brandInput.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  if (!brandInput.value.trim()) { openFold(); $("#brand-row").focus({ preventScroll: true }); return; }
+  const { label, isSure } = typedBrand();
+  if (isSure && !hasBrand(brandKey(label))) toggleBrand(label); else if (isSure) { brandInput.value = ""; drawBrands(); }
+});
 // A new piece needs a type next, so Done on the keyboard goes there.
 nameInput.addEventListener("keydown", (event) => {
   if (event.key !== "Enter" || editing.kind || !nameInput.value.trim()) return;
@@ -1247,15 +1286,32 @@ nameInput.addEventListener("keydown", (event) => {
   openFold("kind");
 });
 
-const drawLink = () => {
-  const link = shopLink(linkInput.value);
-  $("#link-open").hidden = !link;
-  if (link) Object.assign($("#link-open"), { href: link, ariaLabel: `Open ${shopOf(link)}` });
+/* Its links, each in a row, with an empty one after them for the next. */
+const linkInputs = () => [...linkBox.querySelectorAll("input")];
+let linkRows = 0;
+const linkRow = (value = "") => {
+  const id = `item-link-${linkRows += 1}`;
+  const input = h("input", { id, value, inputMode: "url", enterKeyHint: "done", autocapitalize: "off", spellcheck: false });
+  input.setAttribute("autocorrect", "off");
+  input.addEventListener("input", () => { showMessage(""); drawLinks(); });
+  return h("div", { className: "row" }, h("label", { htmlFor: id }), input, shopAnchor("", { textContent: "Open" }));
 };
-linkInput.addEventListener("input", () => { showMessage(""); drawLink(); });
+const drawLinks = () => {
+  const isEmpty = (input) => input && !input.value.trim();
+  while (linkInputs().length > 1 && linkInputs().slice(-2).every(isEmpty)) linkBox.lastChild.remove();
+  if (!isEmpty(linkInputs().at(-1)) && linkInputs().length < MOST_EACH) linkBox.append(linkRow());
+  linkInputs().forEach((input, index) => {
+    const [label, , open] = input.parentElement.children;
+    const link = shopLink(input.value);
+    setText(label, index ? `Link ${index + 1}` : "Link");
+    input.placeholder = index ? "Paste another shop’s page" : "Paste the shop’s page";
+    open.hidden = !link;
+    if (link) Object.assign(open, { href: link, ariaLabel: `Open ${shopOf(link)}` });
+  });
+};
 
 /** What would be lost by closing, as text to compare. */
-const filledIn = () => JSON.stringify([nameInput.value, brandInput.value, linkInput.value, editing.image, editing.preview, editing.kind, editing.color, editing.styles, editing.seasons]);
+const filledIn = () => JSON.stringify([nameInput.value, brandInput.value, editing.brands, linkInputs().map(({ value }) => value).filter(Boolean), editing.image, editing.preview, editing.kind, editing.color, editing.styles, editing.seasons]);
 
 const openSheet = () => showSheet(dialog);
 
@@ -1278,7 +1334,7 @@ const openEntry = (entry = null, { tagging = false, idea = null } = {}) => {
   forget(editing?.preview);
   forget(editing?.tint?.plain.preview);
   if (!entry && !idea && tab === "outfits") openTab("items");
-  editing = { entry, key: idea || tab === "wants" ? "wants" : "items", image: entry?.image || null, picture: null, preview: "", original: null, crop: WHOLE, kind: (entry || idea)?.kind || null, color: (entry || idea)?.color || null, styles: entry ? [...(entry.styles || [])] : style ? [style] : [], seasons: entry?.seasons ?? null, tagging };
+  editing = { entry, key: idea || tab === "wants" ? "wants" : "items", image: entry?.image || null, picture: null, preview: "", original: null, crop: WHOLE, kind: (entry || idea)?.kind || null, color: (entry || idea)?.color || null, styles: entry ? [...(entry.styles || [])] : style ? [style] : [], seasons: entry?.seasons ?? null, brands: [...(entry?.brands || [])], tagging };
   const left = tagging ? toTag().length : 0;
   $("#item-heading").textContent = tagging ? `Pick a style${left > 1 ? ` (${left} left)` : ""}` : entry ? "Edit" : editing.key === "items" ? "Add to clothes" : "Add to missing";
   $("#paste-help").textContent = onPhone
@@ -1287,11 +1343,11 @@ const openEntry = (entry = null, { tagging = false, idea = null } = {}) => {
   $("#item-remove").hidden = !entry || tagging;
   $("#item-skip").hidden = !tagging;
   nameInput.value = (entry || idea)?.name || "";
-  brandInput.value = entry?.brand || "";
-  // Only for what's still to buy, and it stays with a piece that had one.
-  linkInput.value = entry?.link || "";
-  $("#link-row").hidden = !entry?.link && (entry ? listOf(entry) : editing.key) !== "wants";
-  drawLink();
+  brandInput.value = "";
+  // Only for what's still to buy, and they stay with a piece that had any.
+  linkBox.replaceChildren(...(entry?.links || []).map(linkRow));
+  linkBox.hidden = !entry?.links.length && (entry ? listOf(entry) : editing.key) !== "wants";
+  drawLinks();
   showMessage("");
   drawPicture();
   drawChoices();
@@ -1571,9 +1627,12 @@ $("#tint-done").addEventListener("click", () => finishTint().then(() => $("#tint
 const useLink = (text) => {
   if (!dialog.open) openEntry();
   const link = shopLink(text);
-  if (!link || $("#link-row").hidden || isPictureLink(link)) { showMessage(LINK_HELP); return; }
-  linkInput.value = link;
-  drawLink();
+  if (!link || linkBox.hidden || isPictureLink(link)) { showMessage(LINK_HELP); return; }
+  if (linkInputs().some(({ value }) => shopLink(value) === link)) { showMessage("That link is already there.", "good"); return; }
+  const input = linkInputs().find(({ value }) => !value.trim());
+  if (!input) { showMessage(`A piece can have up to ${MOST_EACH} links.`); return; }
+  input.value = link;
+  drawLinks();
   showMessage(editing.image || editing.preview ? "Link added." : "Link added. For the picture, copy the picture itself.", "good");
 };
 document.addEventListener("paste", (event) => {
@@ -1583,7 +1642,7 @@ document.addEventListener("paste", (event) => {
   if (picture) {
     event.preventDefault();
     usePicture(picture);
-  } else if (event.target !== linkInput && /^https?:\/\/\S+$/.test(text)) {
+  } else if (!linkBox.contains(event.target) && /^https?:\/\/\S+$/.test(text)) {
     event.preventDefault();
     useLink(text);
   }
@@ -1617,9 +1676,16 @@ $("#item-form").addEventListener("submit", async (event) => {
   if (!name) { showMessage("Give it a name."); return; }
   if (!editing.kind) { showMessage("Pick what it is."); openFold("kind"); return; }
   if (editing.tagging && !editing.styles.length) { showMessage("Pick a style, or skip it."); return; }
-  const link = shopLink(linkInput.value);
-  if (linkInput.value.trim() && !link) { showMessage("That link doesn’t look right. Copy it from the shop’s page."); linkInput.focus(); return; }
-  const brand = findBrand(brandInput.value)?.label || brandInput.value.trim() || null;
+  const filled = linkInputs().filter(({ value }) => value.trim());
+  const wrong = filled.find(({ value }) => !shopLink(value));
+  if (wrong) { showMessage("That link doesn’t look right. Copy it from the shop’s page."); wrong.focus(); return; }
+  const links = [...new Set(filled.map(({ value }) => shopLink(value)))];
+  // One that was typed but not picked yet counts too.
+  if (brandInput.value.trim()) {
+    const { label } = typedBrand();
+    if (hasBrand(brandKey(label))) brandInput.value = ""; else toggleBrand(label);
+    if (brandInput.value) return; // there were too many
+  }
   const current = editing;
   const button = $("#item-save");
   button.disabled = true;
@@ -1631,7 +1697,7 @@ $("#item-form").addEventListener("submit", async (event) => {
       current.image = (await request("closet/images", { method: "POST", body: current.picture })).image;
       current.picture = null;
     }
-    const next = { id: current.entry?.id || crypto.randomUUID(), name, image: current.image, kind: current.kind, color: current.color, brand, styles: current.styles, seasons: current.seasons, link };
+    const next = { id: current.entry?.id || crypto.randomUUID(), name, image: current.image, kind: current.kind, color: current.color, brands: current.brands, styles: current.styles, seasons: current.seasons, links };
     const key = current.entry ? listOf(current.entry) : current.key;
     if (current.entry && key) closet[key] = closet[key].map((entry) => (entry.id === next.id ? next : entry));
     else closet[key || current.key].unshift(next);
@@ -1682,7 +1748,9 @@ function showLogin(message = "") {
   $($("#email").value ? "#password" : "#email").focus();
 }
 
-const adopt = (saved) => { closet = { items: saved?.items || [], wants: saved?.wants || [], notes: saved?.notes || {} }; };
+/** A saved piece as it is now. It used to have one `brand` and one `link`. */
+const upToDate = ({ brand, link, brands, links, ...entry }) => ({ ...entry, brands: brands || [brand].filter(Boolean), links: links || [link].filter(Boolean) });
+const adopt = (saved) => { closet = { items: (saved?.items || []).map(upToDate), wants: (saved?.wants || []).map(upToDate), notes: saved?.notes || {} }; };
 
 const load = async () => {
   const { closet: saved } = await request("closet");

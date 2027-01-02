@@ -19,3 +19,10 @@ export const shopOf = (link) => new URL(link).hostname.replace(/^www\d?\./, "");
 
 /** Whether an address is that of a picture, which is what "Copy image address" gives. */
 export const isPictureLink = (link) => /\.(?:avif|gif|jpe?g|png|webp)$/i.test(new URL(link).pathname);
+
+/** What tells two pages of the same shop apart: the end of the address. */
+export const pageOf = (link) => {
+  const { pathname, search } = new URL(link);
+  const page = pathname + search;
+  return page.length > 44 ? `…${page.slice(-43)}` : page;
+};

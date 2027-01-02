@@ -160,14 +160,16 @@ admin sign-in. Each is a name and a pasted picture.
 - Each piece can have the seasons it's worn in, saved as `seasons`. Until someone
   picks, it is `null` and the page goes by the type. An empty list keeps it out of
   outfits. "Not for winter" under an outfit takes one piece out of that season.
-- A piece on the Missing list can have the page it's sold on, saved as `link`. Its card then
-  has a "Shop" button. `closet/link.mjs` finds the address in what was pasted, and the
+- A piece on the Missing list can have the pages it's sold on, up to ten, saved as `links`.
+  Its card then has a "Shop" button, which lists the shops when there are more. `closet/link.mjs` finds the address in what was pasted, and the
   server only takes `http` and `https`. It stays with the piece after "Got it".
 - "Show missing clothes" on Clothes lists the Missing ones among them, faded in a dashed
   frame. They stay on the Missing list.
 - "Shopping notes" on Missing keeps one note for each type, saved as `notes` (type to text)
   in the same file. They save as they're typed. A page from before there were notes sends
   none, so the server then keeps the ones it has.
+- Pieces used to have one `brand` and one `link`. Both the page (`upToDate`) and the server
+  still take those and turn them into lists.
 - "Crop" on a picture opens the crop box (`closet/crop.mjs`). A picture pasted just
   now is cut from the full-size original; a saved one from its saved copy, since the
   original isn't kept. The colour is worked out again unless it was changed by hand.
@@ -186,8 +188,8 @@ admin sign-in. Each is a name and a pasted picture.
   like the clothes changes.
 - Until the piece is saved it can be changed again from the original. What's saved is the new
   picture, and the old one is deleted.
-- `closet/brands.mjs` lists the brands offered when adding a piece. A typed brand
-  is saved as text, and shows its logo if it's on the list. To add a logo, put a
+- A piece can have up to ten brands, saved as `brands`. `closet/brands.mjs` lists the ones
+  offered when adding a piece. A typed brand is saved as text, and shows its logo if it's on the list. To add a logo, put a
   one-colour SVG, cropped tight, in `assets/brands/` and list it with its width
   divided by its height.
 - `closet/theme.mjs` is the main page's theme switch. It also changes the tab icon, the
